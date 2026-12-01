@@ -6,7 +6,7 @@ export const ru: TranslationDict = {
   ribbonTitle: 'SyncNode: Скачать заметки с сервера',
   cmdPullNow: 'Синхронизировать сейчас (Скачать с сервера)',
   cmdOpenWizard: 'Запустить мастер настройки',
-  tabTitle: 'SyncNode: Настройки односторонней загрузки',
+  tabTitle: 'Синхронизация и загрузка WebDAV',
   tabDesc: 'Плагин безопасно скачивает заметки из WebDAV в указанную папку. По умолчанию локальные заметки с вашего устройства не отправляются на сервер.',
   webdavUrlName: 'WebDAV URL',
   webdavUrlDesc: 'Адрес WebDAV сервера (слэш в конце обязателен)',

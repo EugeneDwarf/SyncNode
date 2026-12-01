@@ -4,7 +4,7 @@ export const en = {
   ribbonTitle: 'SyncNode: Pull notes from server',
   cmdPullNow: 'Sync now (Pull from server)',
   cmdOpenWizard: 'Open Setup Wizard',
-  tabTitle: 'SyncNode: One-Way Ingestion Settings',
+  tabTitle: 'WebDAV Sync & Ingestion',
   tabDesc: 'The plugin securely downloads notes from WebDAV into the specified vault folder. By default, local notes are never uploaded to the server.',
   webdavUrlName: 'WebDAV URL',
   webdavUrlDesc: 'WebDAV server endpoint URL (trailing slash required)',

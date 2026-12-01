@@ -3,7 +3,7 @@
   "name": "SyncNode",
   "version": "1.3.0",
   "minAppVersion": "0.15.0",
-  "description": "Selective WebDAV ingestion and optional upload plugin for Obsidian. Downloads and optionally uploads notes and media strictly within a designated folder.",
+  "description": "Selective WebDAV ingestion and optional upload. Downloads and optionally uploads notes and media strictly within a designated folder.",
   "author": "EugeneDwarf",
   "authorUrl": "https://github.com/EugeneDwarf",
   "isDesktopOnly": false

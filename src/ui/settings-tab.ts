@@ -20,10 +20,10 @@ export class SyncNodeSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl('h2', { text: this.t('tabTitle') });
-    containerEl.createEl('p', {
-      text: this.t('tabDesc')
-    });
+    new Setting(containerEl)
+      .setName(this.t('tabTitle'))
+      .setDesc(this.t('tabDesc'))
+      .setHeading();
 
     // Prominent Onboarding Wizard button
     new Setting(containerEl)
@@ -193,7 +193,7 @@ export class SyncNodeSettingTab extends PluginSettingTab {
       );
 
     // Upload to Server Section
-    containerEl.createEl('h3', { text: this.t('uploadSectionTitle') });
+    new Setting(containerEl).setName(this.t('uploadSectionTitle')).setHeading();
 
     new Setting(containerEl)
       .setName(this.t('enableUploadName'))
@@ -248,7 +248,7 @@ export class SyncNodeSettingTab extends PluginSettingTab {
     }
 
     // Ingestion Template Section
-    containerEl.createEl('h3', { text: this.t('templateHeader') });
+    new Setting(containerEl).setName(this.t('templateHeader')).setHeading();
 
     new Setting(containerEl)
       .setName(this.t('templateEnableName'))
@@ -298,10 +298,10 @@ export class SyncNodeSettingTab extends PluginSettingTab {
       });
     }
 
-    containerEl.createEl('h3', { text: this.t('quickTransferHeader') });
-    containerEl.createEl('p', {
-      text: this.t('quickTransferDesc')
-    });
+    new Setting(containerEl)
+      .setName(this.t('quickTransferHeader'))
+      .setDesc(this.t('quickTransferDesc'))
+      .setHeading();
 
     new Setting(containerEl)
       .setName(this.t('exportName'))
