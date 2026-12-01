@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.1] - 2026-12-02
+
+### Changed
+- **Obsidian Community Directory Compliance:**
+  - Extracted all inline styles into [`styles.css`](styles.css) using semantic CSS classes.
+  - Updated `minAppVersion` to `1.5.0` in `manifest.json` and `versions.json`.
+  - Removed plugin ID prefix from command IDs (`pull-now`, `open-wizard`, `upload-active-note`).
+  - Replaced `document.createElement` / `setTimeout` with Obsidian `createDiv` / `window.setTimeout` helpers.
+  - Replaced `builtin-modules` with Node's `node:module` (`builtinModules`), removed Node `Buffer` usage in Base64 utilities, and improved TypeScript strict error typing.
+
+---
+
 ## [1.3.0] - 2026-11-19
 
 ### Added
