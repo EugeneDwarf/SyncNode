@@ -13,6 +13,7 @@ import { OnboardingModal } from './ui/onboarding-modal';
 import { SyncNodeSettingTab } from './ui/settings-tab';
 import { asyncPool } from './utils/async-pool';
 import { fromBase64, toBase64 } from './utils/base64';
+import { extractErrorInfo } from './utils/error';
 import { cleanUrl, isAttachment } from './utils/path';
 
 export default class SyncNodePlugin extends Plugin {
@@ -20,7 +21,7 @@ export default class SyncNodePlugin extends Plugin {
   isSyncing: boolean = false;
   private autoSyncTimerId: number | null = null;
 
-  t(key: I18nKey, ...args: any[]): string {
+  t(key: I18nKey, ...args: unknown[]): string {
     const lang = this.settings && this.settings.language === 'ru' ? 'ru' : 'en';
     return getTranslation(lang, key, ...args);
   }
@@ -31,19 +32,21 @@ export default class SyncNodePlugin extends Plugin {
 
     // Ribbon icon on the left sidebar
     this.addRibbonIcon('cloud-download', this.t('ribbonTitle'), () => {
-      this.sync(false);
+      void this.sync(false);
     });
 
     // Command palette: Sync now
     this.addCommand({
-      id: 'syncnode-pull-now',
+      id: 'pull-now',
       name: this.t('cmdPullNow'),
-      callback: () => this.sync(false)
+      callback: () => {
+        void this.sync(false);
+      }
     });
 
     // Command palette: Open Onboarding Wizard
     this.addCommand({
-      id: 'syncnode-open-wizard',
+      id: 'open-wizard',
       name: this.t('cmdOpenWizard'),
       callback: () => {
         new OnboardingModal(this.app, this).open();
@@ -52,12 +55,12 @@ export default class SyncNodePlugin extends Plugin {
 
     // Command palette: Upload active note to server
     this.addCommand({
-      id: 'syncnode-upload-active-note',
+      id: 'upload-active-note',
       name: this.t('cmdUploadActiveNote'),
-      callback: async () => {
+      callback: () => {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) return;
-        await this.uploadFile(activeFile);
+        void this.uploadFile(activeFile);
       }
     });
 
@@ -87,13 +90,13 @@ export default class SyncNodePlugin extends Plugin {
 
     // Auto-launch Onboarding Wizard on first run if not configured
     if (!this.settings.isConfigured && !this.settings.webdavUrl) {
-      setTimeout(() => {
+      window.setTimeout(() => {
         new OnboardingModal(this.app, this).open();
       }, 700);
     } else if (this.settings.syncOnStartup) {
       // Sync on startup (after 3 seconds)
-      setTimeout(() => {
-        this.sync(true);
+      window.setTimeout(() => {
+        void this.sync(true);
       }, 3000);
     }
   }
@@ -107,7 +110,7 @@ export default class SyncNodePlugin extends Plugin {
     if (this.settings.syncInterval > 0) {
       const ms = this.settings.syncInterval * 60 * 1000;
       const timerId = window.setInterval(() => {
-        this.sync(true);
+        void this.sync(true);
       }, ms);
       this.autoSyncTimerId = timerId;
       // Obsidian API lifecycle registration
@@ -123,7 +126,8 @@ export default class SyncNodePlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const loaded = (await this.loadData()) as Partial<SyncNodeSettings> | null;
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded || {});
   }
 
   async saveSettings(): Promise<void> {
@@ -174,16 +178,18 @@ export default class SyncNodePlugin extends Plugin {
       throw new Error('Invalid Base64 token encoding');
     }
 
-    let data: Partial<ConfigTokenPayload>;
+    let parsed: unknown;
     try {
-      data = JSON.parse(jsonStr);
+      parsed = JSON.parse(jsonStr);
     } catch {
       throw new Error('Invalid JSON structure inside token');
     }
 
-    if (typeof data !== 'object' || data === null) {
+    if (typeof parsed !== 'object' || parsed === null) {
       throw new Error('Corrupted settings data');
     }
+
+    const data = parsed as Partial<ConfigTokenPayload>;
 
     if (typeof data.language === 'string') this.settings.language = data.language;
     if (typeof data.webdavUrl === 'string') this.settings.webdavUrl = data.webdavUrl;
@@ -397,10 +403,10 @@ export default class SyncNodePlugin extends Plugin {
           console.error('[SyncNode] Auto-upload error:', uploadErr);
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[SyncNode] Sync failed:', err);
       if (!isBackground) {
-        new Notice(this.t('noticeSyncError', err.message || err));
+        new Notice(this.t('noticeSyncError', extractErrorInfo(err).message));
       }
     } finally {
       this.isSyncing = false;
@@ -444,8 +450,8 @@ export default class SyncNodePlugin extends Plugin {
       } else {
         new Notice(this.t('noticeUploadError', file.name, res.error || 'Unknown error'));
       }
-    } catch (err: any) {
-      new Notice(this.t('noticeUploadError', file.name, err.message || String(err)));
+    } catch (err: unknown) {
+      new Notice(this.t('noticeUploadError', file.name, extractErrorInfo(err).message));
     }
   }
 }

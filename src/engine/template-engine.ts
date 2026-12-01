@@ -22,10 +22,10 @@ export function extractSourceUrl(text: string, frontmatterText: string = ''): st
     const fmMatch = frontmatterText.match(/(?:url|source|link|source_url):\s*["']?(https?:\/\/[^\s"']+)["']?/i);
     if (fmMatch) return fmMatch[1];
   }
-  const mdLinkMatch = text.match(/\[.*?\]\((https?:\/\/[^\s\)]+)\)/i);
+  const mdLinkMatch = text.match(/\[.*?\]\((https?:\/\/[^\s)]+)\)/i);
   if (mdLinkMatch) return mdLinkMatch[1];
 
-  const rawUrlMatch = text.match(/https?:\/\/[^\s\)]+/i);
+  const rawUrlMatch = text.match(/https?:\/\/[^\s)]+/i);
   if (rawUrlMatch) return rawUrlMatch[0];
 
   return '';

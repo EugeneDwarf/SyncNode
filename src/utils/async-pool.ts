@@ -8,7 +8,7 @@ export async function asyncPool<T, R>(
   iteratorFn: (item: T) => Promise<R>
 ): Promise<R[]> {
   const results: Promise<R>[] = [];
-  const executing: Set<Promise<any>> = new Set();
+  const executing: Set<Promise<unknown>> = new Set();
 
   for (const item of items) {
     const p = Promise.resolve().then(() => iteratorFn(item));

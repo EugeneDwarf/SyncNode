@@ -2,6 +2,7 @@ import { TFile, Vault } from 'obsidian';
 import { headRemoteFile, putRemoteFile } from '../api/webdav-client';
 import { SyncNodeSettings, UploadResult } from '../types';
 import { asyncPool } from '../utils/async-pool';
+import { extractErrorInfo } from '../utils/error';
 import { cleanUrl } from '../utils/path';
 
 export function normalizePathSeparators(p: string): string {
@@ -198,12 +199,12 @@ export async function uploadSingleFile(
       relPath,
       error: putRes.error || `HTTP ${putRes.status}`
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
     return {
       ok: false,
       status: 'error',
       relPath,
-      error: err && err.message ? err.message : String(err)
+      error: extractErrorInfo(err).message
     };
   }
 }

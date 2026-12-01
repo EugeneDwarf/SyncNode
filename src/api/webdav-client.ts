@@ -1,6 +1,8 @@
 import { requestUrl } from 'obsidian';
+import { I18nKey } from '../i18n';
 import { RemoteFile, TestConnectionResult, WebDavItem } from '../types';
 import { toBase64 } from '../utils/base64';
+import { extractErrorInfo } from '../utils/error';
 import { cleanUrl } from '../utils/path';
 
 export function getAuthHeader(username?: string, password?: string): string {
@@ -143,7 +145,7 @@ export async function testWebDavConnection(
   webdavUrl: string,
   username?: string,
   password?: string,
-  t?: (key: any, ...args: any[]) => string
+  t?: (key: I18nKey, ...args: unknown[]) => string
 ): Promise<TestConnectionResult> {
   const tr = t || ((k) => String(k));
   const baseUrl = cleanUrl(webdavUrl);
@@ -181,9 +183,8 @@ export async function testWebDavConnection(
     } else {
       return { ok: false, status: res.status, message: tr('diagHttpCode', res.status) };
     }
-  } catch (err: any) {
-    const status = err && err.status;
-    const msg = err && (err.message || err.toString());
+  } catch (err: unknown) {
+    const { status, message: msg } = extractErrorInfo(err);
     if (status === 401) {
       return { ok: false, status: 401, message: tr('diag401') };
     } else if (status === 403) {
@@ -237,8 +238,8 @@ export async function headRemoteFile(
       };
     }
     return { exists: false, status: res.status, mtime: 0, size: 0 };
-  } catch (err: any) {
-    const status = (err && err.status) || 0;
+  } catch (err: unknown) {
+    const status = extractErrorInfo(err).status || 0;
     if (status === 404) {
       return { exists: false, status: 404, mtime: 0, size: 0 };
     }
@@ -285,12 +286,13 @@ export async function makeRemoteCollection(
       return { ok: true, status: res.status };
     }
     return { ok: false, status: res.status, error: `HTTP ${res.status}` };
-  } catch (err: any) {
-    const status = (err && err.status) || 0;
+  } catch (err: unknown) {
+    const { status: rawStatus, message } = extractErrorInfo(err);
+    const status = rawStatus || 0;
     if (status === 405) {
       return { ok: true, status: 405 };
     }
-    return { ok: false, status, error: err && err.message ? err.message : String(err) };
+    return { ok: false, status, error: message };
   }
 }
 
@@ -336,8 +338,9 @@ export async function putRemoteFile(
       return { ok: true, status: res.status };
     }
     return { ok: false, status: res.status, error: `HTTP ${res.status}` };
-  } catch (err: any) {
-    const status = (err && err.status) || 0;
+  } catch (err: unknown) {
+    const { status: rawStatus, message } = extractErrorInfo(err);
+    const status = rawStatus || 0;
     if (status === 409) {
       try {
         await ensureRemoteDirectories(baseUrl, authHeader, relPath);
@@ -350,14 +353,15 @@ export async function putRemoteFile(
         if (retry.status === 200 || retry.status === 201 || retry.status === 204) {
           return { ok: true, status: retry.status };
         }
-      } catch (retryErr: any) {
+      } catch (retryErr: unknown) {
+        const retryInfo = extractErrorInfo(retryErr);
         return {
           ok: false,
-          status: retryErr && retryErr.status ? retryErr.status : 409,
-          error: retryErr && retryErr.message ? retryErr.message : String(retryErr)
+          status: retryInfo.status ?? 409,
+          error: retryInfo.message
         };
       }
     }
-    return { ok: false, status, error: err && err.message ? err.message : String(err) };
+    return { ok: false, status, error: message };
   }
 }

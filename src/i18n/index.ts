@@ -15,12 +15,12 @@ export type I18nKey = keyof TranslationDict;
 export function getTranslation(
   lang: SupportedLanguage,
   key: I18nKey,
-  ...args: any[]
+  ...args: unknown[]
 ): string {
   const dict = dictionaries[lang] || dictionaries.en;
-  const val = dict[key] || dictionaries.en[key] || (key as string);
+  const val = dict[key] || dictionaries.en[key] || key;
   if (typeof val === 'function') {
-    return (val as (...a: any[]) => string)(...args);
+    return (val as (...a: unknown[]) => string)(...args);
   }
-  return val as string;
+  return val;
 }

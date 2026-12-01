@@ -2,6 +2,7 @@ import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
 import { DEFAULT_NOTE_TEMPLATE_EN, DEFAULT_NOTE_TEMPLATE_RU } from '../constants';
 import { I18nKey } from '../i18n';
 import { ConflictStrategy, SupportedLanguage, UploadMode } from '../types';
+import { extractErrorInfo } from '../utils/error';
 import { ISyncNodePlugin, OnboardingModal } from './onboarding-modal';
 
 export class SyncNodeSettingTab extends PluginSettingTab {
@@ -12,7 +13,7 @@ export class SyncNodeSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
-  t(key: I18nKey, ...args: any[]): string {
+  t(key: I18nKey, ...args: unknown[]): string {
     return this.plugin.t(key, ...args);
   }
 
@@ -165,7 +166,6 @@ export class SyncNodeSettingTab extends PluginSettingTab {
         slider
           .setLimits(0, 60, 1)
           .setValue(this.plugin.settings.syncInterval)
-          .setDynamicTooltip()
           .onChange(async (value) => {
             this.plugin.settings.syncInterval = value;
             await this.plugin.saveSettings();
@@ -277,24 +277,14 @@ export class SyncNodeSettingTab extends PluginSettingTab {
           })
         );
 
-      const templateWrap = containerEl.createDiv();
-      templateWrap.style.marginBottom = '1.5rem';
+      const templateWrap = containerEl.createDiv({ cls: 'syncnode-template-wrap' });
 
-      const textArea = templateWrap.createEl('textarea');
+      const textArea = templateWrap.createEl('textarea', { cls: 'syncnode-template-textarea' });
       textArea.rows = 8;
-      textArea.style.width = '100%';
-      textArea.style.boxSizing = 'border-box';
-      textArea.style.fontFamily = 'var(--font-monospace)';
-      textArea.style.fontSize = '0.85rem';
-      textArea.style.padding = '8px 12px';
-      textArea.style.borderRadius = '4px';
-      textArea.style.border = '1px solid var(--background-modifier-border)';
-      textArea.style.background = 'var(--background-secondary)';
-      textArea.style.color = 'var(--text-normal)';
       textArea.value = this.plugin.settings.noteTemplate || '';
-      textArea.addEventListener('change', async (e: Event) => {
+      textArea.addEventListener('change', (e: Event) => {
         this.plugin.settings.noteTemplate = (e.target as HTMLTextAreaElement).value;
-        await this.plugin.saveSettings();
+        void this.plugin.saveSettings();
       });
     }
 
@@ -315,8 +305,8 @@ export class SyncNodeSettingTab extends PluginSettingTab {
               const token = this.plugin.exportConfigToken();
               await navigator.clipboard.writeText(token);
               new Notice(this.t('noticeTokenCopied'));
-            } catch (err: any) {
-              new Notice(this.t('noticeCopyFailed', err.message));
+            } catch (err: unknown) {
+              new Notice(this.t('noticeCopyFailed', extractErrorInfo(err).message));
             }
           });
       });
@@ -343,8 +333,8 @@ export class SyncNodeSettingTab extends PluginSettingTab {
               await this.plugin.importConfigToken(importTokenValue);
               new Notice(this.t('noticeImportSuccess'));
               this.display();
-            } catch (err: any) {
-              new Notice(this.t('noticeImportError', err.message));
+            } catch (err: unknown) {
+              new Notice(this.t('noticeImportError', extractErrorInfo(err).message));
             }
           });
       });
