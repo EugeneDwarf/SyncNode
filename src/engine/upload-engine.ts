@@ -3,7 +3,7 @@ import { headRemoteFile, putRemoteFile } from '../api/webdav-client';
 import { SyncNodeSettings, UploadResult } from '../types';
 import { asyncPool } from '../utils/async-pool';
 import { extractErrorInfo } from '../utils/error';
-import { cleanUrl } from '../utils/path';
+import { cleanUrl, resolveAttachmentsFolder } from '../utils/path';
 
 export function normalizePathSeparators(p: string): string {
   return p.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
@@ -109,10 +109,11 @@ export async function uploadSingleFile(
   }
 
   // 1. Strict security boundary check
+  const resolvedAttach = settings.useDedicatedAttachments
+    ? resolveAttachmentsFolder(settings.targetFolder, settings.attachmentsFolder)
+    : '';
   const isTarget = isPathInsideTarget(file.path, settings.targetFolder);
-  const isAttach =
-    settings.useDedicatedAttachments &&
-    isPathInsideTarget(file.path, settings.attachmentsFolder);
+  const isAttach = Boolean(resolvedAttach && isPathInsideTarget(file.path, resolvedAttach));
 
   if (!isTarget && !isAttach) {
     return {
@@ -137,7 +138,7 @@ export async function uploadSingleFile(
     file.path,
     settings.targetFolder,
     settings.useDedicatedAttachments,
-    settings.attachmentsFolder
+    resolvedAttach
   );
 
   try {
@@ -221,7 +222,9 @@ export async function syncLocalFolderToRemote(
 
   const targetNorm = normalizePathSeparators(settings.targetFolder);
   const attachNorm = settings.useDedicatedAttachments
-    ? normalizePathSeparators(settings.attachmentsFolder)
+    ? normalizePathSeparators(
+        resolveAttachmentsFolder(settings.targetFolder, settings.attachmentsFolder)
+      )
     : '';
 
   // Collect all files inside targetFolder and attachmentsFolder

@@ -2,7 +2,7 @@ import { App, Modal, Notice, Plugin, Setting } from 'obsidian';
 import { I18nKey, getTranslation } from '../i18n';
 import { SupportedLanguage, SyncNodeSettings, TestConnectionResult } from '../types';
 import { extractErrorInfo } from '../utils/error';
-import { normalizeUrl } from '../utils/path';
+import { normalizeUrl, syncAttachmentsFolderWithTarget } from '../utils/path';
 
 export interface ISyncNodePlugin extends Plugin {
   settings: SyncNodeSettings;
@@ -357,7 +357,14 @@ export class OnboardingModal extends Modal {
           .setPlaceholder('Notes')
           .setValue(this.draft.targetFolder)
           .onChange((val) => {
-            this.draft.targetFolder = val.trim() || 'Notes';
+            const oldTarget = this.draft.targetFolder;
+            const newTarget = val.trim() || 'Notes';
+            this.draft.targetFolder = newTarget;
+            this.draft.attachmentsFolder = syncAttachmentsFolderWithTarget(
+              oldTarget,
+              newTarget,
+              this.draft.attachmentsFolder
+            );
           })
       );
 

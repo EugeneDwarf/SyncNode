@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.2] - 2026-12-02
+
+### Fixed
+- **Attachments Folder Sync with Target Folder:** Changing `targetFolder` (e.g., `Notes` → `Notes2`) now automatically updates `attachmentsFolder` (`Notes2/attachments`) and resolves default/relative attachment paths inside the active `targetFolder` for both downloads and uploads.
+
+---
+
 ## [1.4.1] - 2026-12-02
 
 ### Changed

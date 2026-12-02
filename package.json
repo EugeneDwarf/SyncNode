@@ -1,6 +1,6 @@
 {
   "name": "obsidian-syncnode",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "One-way selective WebDAV ingestion plugin for Obsidian.",
   "main": "main.js",
   "scripts": {

@@ -9,6 +9,7 @@ import { DEFAULT_NOTE_TEMPLATE_EN, DEFAULT_NOTE_TEMPLATE_RU } from '../constants
 import { I18nKey } from '../i18n';
 import { SyncNodeSettings } from '../types';
 import { extractErrorInfo } from '../utils/error';
+import { syncAttachmentsFolderWithTarget } from '../utils/path';
 import { ISyncNodePlugin, OnboardingModal } from './onboarding-modal';
 
 type SettingsKey = keyof SyncNodeSettings;
@@ -32,8 +33,15 @@ export class SyncNodeSettingTab extends PluginSettingTab {
   async setControlValue(key: string, value: unknown): Promise<void> {
     const typedKey = key as SettingsKey;
     if (typedKey === 'targetFolder') {
-      this.plugin.settings.targetFolder =
+      const oldTarget = this.plugin.settings.targetFolder || 'Notes';
+      const newTarget =
         typeof value === 'string' && value.trim() ? value.trim() : 'Notes';
+      this.plugin.settings.targetFolder = newTarget;
+      this.plugin.settings.attachmentsFolder = syncAttachmentsFolderWithTarget(
+        oldTarget,
+        newTarget,
+        this.plugin.settings.attachmentsFolder
+      );
     } else if (typedKey === 'attachmentsFolder') {
       this.plugin.settings.attachmentsFolder =
         typeof value === 'string' && value.trim() ? value.trim() : 'Notes/attachments';

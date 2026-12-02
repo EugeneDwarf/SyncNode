@@ -14,7 +14,7 @@ import { SyncNodeSettingTab } from './ui/settings-tab';
 import { asyncPool } from './utils/async-pool';
 import { fromBase64, toBase64 } from './utils/base64';
 import { extractErrorInfo } from './utils/error';
-import { cleanUrl, isAttachment } from './utils/path';
+import { cleanUrl, isAttachment, resolveAttachmentsFolder } from './utils/path';
 
 export default class SyncNodePlugin extends Plugin {
   settings: SyncNodeSettings = DEFAULT_SETTINGS;
@@ -320,13 +320,11 @@ export default class SyncNodePlugin extends Plugin {
       await this.ensureDirectory(targetFolder);
 
       // Ensure dedicated attachments directory exists if enabled
-      if (this.settings.useDedicatedAttachments) {
-        const attachDir = (this.settings.attachmentsFolder || 'Notes/attachments')
-          .trim()
-          .replace(/^\/+|\/+$/g, '');
-        if (attachDir) {
-          await this.ensureDirectory(attachDir);
-        }
+      const resolvedAttachDir = this.settings.useDedicatedAttachments
+        ? resolveAttachmentsFolder(targetFolder, this.settings.attachmentsFolder)
+        : '';
+      if (resolvedAttachDir) {
+        await this.ensureDirectory(resolvedAttachDir);
       }
 
       // 2. Fetch remote file tree
@@ -349,11 +347,8 @@ export default class SyncNodePlugin extends Plugin {
         const isAtt = isAttachment(remote.relPath);
 
         if (this.settings.useDedicatedAttachments && isAtt) {
-          const attachDir = (this.settings.attachmentsFolder || 'Notes/attachments')
-            .trim()
-            .replace(/^\/+|\/+$/g, '');
           const fileName = remote.relPath.split('/').pop() || 'attachment';
-          localPath = `${attachDir}/${fileName}`;
+          localPath = `${resolvedAttachDir}/${fileName}`;
         } else {
           localPath = `${targetFolder}/${remote.relPath}`;
         }
