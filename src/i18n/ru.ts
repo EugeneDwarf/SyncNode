@@ -126,5 +126,15 @@ export const ru: TranslationDict = {
   diag405: 'Ошибка 405: Метод PROPFIND не поддерживается сервером.',
   diagHttpCode: (status: number) => `Сервер вернул HTTP-код ${status}.`,
   diagServerErr: (status: number, msg: string) => `Ошибка сервера (код ${status}): ${msg}`,
-  diagConnErr: (msg: string) => `Не удалось связаться с сервером: ${msg}`
+  diagConnErr: (msg: string) => `Не удалось связаться с сервером: ${msg}`,
+  // Status Bar
+  statusIdle: 'SyncNode',
+  statusIdleTooltip: 'SyncNode: Нажмите для синхронизации',
+  statusSyncing: 'SyncNode: синхр...',
+  statusSyncingTooltip: 'SyncNode: Синхронизация с WebDAV-сервером...',
+  statusSynced: (time: string) => `SyncNode: ${time} ✓`,
+  statusSyncedTooltip: (time: string, down: number, up: number) =>
+    `SyncNode: Последняя синхронизация в ${time} (скачано: ${down}, отправлено: ${up}). Нажмите для запуска.`,
+  statusError: 'SyncNode: ошибка',
+  statusErrorTooltip: (err: string) => `SyncNode: Ошибка синхронизации (${err}). Нажмите для повтора.`
 };

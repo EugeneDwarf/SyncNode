@@ -171,3 +171,19 @@
   background: var(--background-secondary);
   color: var(--text-normal);
 }
+
+.syncnode-status-bar {
+  cursor: pointer;
+  padding: 0 6px;
+  border-radius: 4px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.syncnode-status-bar:hover {
+  background-color: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.syncnode-status-bar.is-error {
+  color: var(--text-error);
+}

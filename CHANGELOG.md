@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.0] - 2026-12-02
+
+### Added
+- **Status Bar Indicator:** Displays live sync status (`SyncNode`, `SyncNode: syncing...`, `SyncNode: HH:MM ✓`, `SyncNode: error`) with detailed tooltip counts and 1-click sync trigger.
+- **Declarative Settings API (Obsidian 1.13.0+):** Implemented `getSettingDefinitions()`, `getControlValue()`, and `setControlValue()` so all SyncNode settings appear in Obsidian's global Settings Search, while keeping `display()` as a fallback for older Obsidian versions.
+- **Automated CI/CD Release Workflow:** Added `.github/workflows/release.yml` to automatically build `main.js`, generate GitHub Artifact Attestations, and publish GitHub Releases on version tag pushes.
+
+---
+
 ## [1.3.1] - 2026-12-02
 
 ### Changed

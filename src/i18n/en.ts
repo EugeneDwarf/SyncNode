@@ -124,7 +124,17 @@ export const en = {
   diag405: 'Error 405: PROPFIND method not supported by server.',
   diagHttpCode: (status: number) => `Server returned HTTP code ${status}.`,
   diagServerErr: (status: number, msg: string) => `Server error (code ${status}): ${msg}`,
-  diagConnErr: (msg: string) => `Could not connect to server: ${msg}`
+  diagConnErr: (msg: string) => `Could not connect to server: ${msg}`,
+  // Status Bar
+  statusIdle: 'SyncNode',
+  statusIdleTooltip: 'SyncNode: Click to sync now',
+  statusSyncing: 'SyncNode: syncing...',
+  statusSyncingTooltip: 'SyncNode: Synchronizing with WebDAV server...',
+  statusSynced: (time: string) => `SyncNode: ${time} ✓`,
+  statusSyncedTooltip: (time: string, down: number, up: number) =>
+    `SyncNode: Last synced at ${time} (downloaded: ${down}, uploaded: ${up}). Click to sync now.`,
+  statusError: 'SyncNode: error',
+  statusErrorTooltip: (err: string) => `SyncNode: Sync error (${err}). Click to retry.`
 };
 
 export type TranslationDict = typeof en;

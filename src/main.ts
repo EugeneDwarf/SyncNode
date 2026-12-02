@@ -20,6 +20,7 @@ export default class SyncNodePlugin extends Plugin {
   settings: SyncNodeSettings = DEFAULT_SETTINGS;
   isSyncing: boolean = false;
   private autoSyncTimerId: number | null = null;
+  private statusBarEl: HTMLElement | null = null;
 
   t(key: I18nKey, ...args: unknown[]): string {
     const lang = this.settings && this.settings.language === 'ru' ? 'ru' : 'en';
@@ -85,6 +86,14 @@ export default class SyncNodePlugin extends Plugin {
     // Settings tab
     this.addSettingTab(new SyncNodeSettingTab(this.app, this));
 
+    // Status bar indicator
+    this.statusBarEl = this.addStatusBarItem();
+    this.statusBarEl.addClass('syncnode-status-bar');
+    this.updateStatusBar('idle');
+    this.registerDomEvent(this.statusBarEl, 'click', () => {
+      void this.sync(false);
+    });
+
     // Auto-sync timer
     this.startAutoSync();
 
@@ -123,6 +132,45 @@ export default class SyncNodePlugin extends Plugin {
       window.clearInterval(this.autoSyncTimerId);
       this.autoSyncTimerId = null;
     }
+  }
+
+  private updateStatusBar(
+    state: 'idle' | 'syncing' | 'synced' | 'error',
+    downloadedCount: number = 0,
+    uploadedCount: number = 0,
+    errorMessage: string = ''
+  ): void {
+    if (!this.statusBarEl) return;
+    this.statusBarEl.removeClass('is-error');
+
+    if (state === 'idle') {
+      this.statusBarEl.setText(this.t('statusIdle'));
+      this.statusBarEl.setAttribute('aria-label', this.t('statusIdleTooltip'));
+      return;
+    }
+
+    if (state === 'syncing') {
+      this.statusBarEl.setText(this.t('statusSyncing'));
+      this.statusBarEl.setAttribute('aria-label', this.t('statusSyncingTooltip'));
+      return;
+    }
+
+    if (state === 'error') {
+      this.statusBarEl.addClass('is-error');
+      this.statusBarEl.setText(this.t('statusError'));
+      this.statusBarEl.setAttribute('aria-label', this.t('statusErrorTooltip', errorMessage));
+      return;
+    }
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const timeStr = `${hh}:${mm}`;
+    this.statusBarEl.setText(this.t('statusSynced', timeStr));
+    this.statusBarEl.setAttribute(
+      'aria-label',
+      this.t('statusSyncedTooltip', timeStr, downloadedCount, uploadedCount)
+    );
   }
 
   async loadSettings(): Promise<void> {
@@ -262,7 +310,9 @@ export default class SyncNodePlugin extends Plugin {
       new Notice(this.t('noticeChecking'));
     }
 
+    this.updateStatusBar('syncing');
     let downloadedCount = 0;
+    let uploadedCount = 0;
     const adapter = this.app.vault.adapter;
 
     try {
@@ -286,6 +336,7 @@ export default class SyncNodePlugin extends Plugin {
         if (!isBackground && this.settings.notifyOnSync) {
           new Notice(this.t('noticeNoFiles'));
         }
+        this.updateStatusBar('synced', 0, 0);
         this.isSyncing = false;
         return;
       }
@@ -390,7 +441,7 @@ export default class SyncNodePlugin extends Plugin {
             this.settings,
             this.getAuthHeader()
           );
-          const uploadedCount = uploadResults.filter((r) => r.status === 'uploaded').length;
+          uploadedCount = uploadResults.filter((r) => r.status === 'uploaded').length;
           const skippedCount = uploadResults.filter((r) => r.status === 'skipped').length;
           const errorCount = uploadResults.filter((r) => r.status === 'error').length;
 
@@ -403,10 +454,14 @@ export default class SyncNodePlugin extends Plugin {
           console.error('[SyncNode] Auto-upload error:', uploadErr);
         }
       }
+
+      this.updateStatusBar('synced', downloadedCount, uploadedCount);
     } catch (err: unknown) {
       console.error('[SyncNode] Sync failed:', err);
+      const errMsg = extractErrorInfo(err).message;
+      this.updateStatusBar('error', 0, 0, errMsg);
       if (!isBackground) {
-        new Notice(this.t('noticeSyncError', extractErrorInfo(err).message));
+        new Notice(this.t('noticeSyncError', errMsg));
       }
     } finally {
       this.isSyncing = false;
