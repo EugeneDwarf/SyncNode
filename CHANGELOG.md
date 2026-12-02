@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.1] - 2026-12-02
+
+### Changed
+- Raised `minAppVersion` to `1.13.0` to natively support the declarative settings API (`getSettingDefinitions()`, `update()`).
+- Removed the deprecated imperative `display()` fallback from `SyncNodeSettingTab` to eliminate code duplication.
+
+---
+
 ## [1.4.0] - 2026-12-02
 
 ### Added
