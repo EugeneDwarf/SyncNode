@@ -6,10 +6,11 @@ import {
   SettingDefinitionItem
 } from 'obsidian';
 import { DEFAULT_NOTE_TEMPLATE_EN, DEFAULT_NOTE_TEMPLATE_RU } from '../constants';
+import { isValidScheduleTime } from '../engine/daily-note';
 import { I18nKey } from '../i18n';
 import { SyncNodeSettings } from '../types';
 import { extractErrorInfo } from '../utils/error';
-import { syncAttachmentsFolderWithTarget } from '../utils/path';
+import { syncAttachmentsFolderWithTarget, trimSlashes } from '../utils/path';
 import { ISyncNodePlugin, OnboardingModal } from './onboarding-modal';
 
 type SettingsKey = keyof SyncNodeSettings;
@@ -45,6 +46,21 @@ export class SyncNodeSettingTab extends PluginSettingTab {
     } else if (typedKey === 'attachmentsFolder') {
       this.plugin.settings.attachmentsFolder =
         typeof value === 'string' && value.trim() ? value.trim() : 'Notes/attachments';
+    } else if (typedKey === 'dailyFolder') {
+      const normalized = trimSlashes(typeof value === 'string' ? value : '');
+      this.plugin.settings.dailyFolder = normalized || 'Daily';
+    } else if (typedKey === 'dailySourceFolder') {
+      this.plugin.settings.dailySourceFolder = trimSlashes(
+        typeof value === 'string' ? value : ''
+      );
+    } else if (typedKey === 'dailyDateFormat') {
+      const trimmed = typeof value === 'string' ? value.trim() : '';
+      this.plugin.settings.dailyDateFormat = trimmed || 'YYYY-MM-DD';
+    } else if (typedKey === 'dailyHeading') {
+      this.plugin.settings.dailyHeading = typeof value === 'string' ? value.trim() : '';
+    } else if (typedKey === 'dailyScheduleTime') {
+      const trimmed = typeof value === 'string' ? value.trim() : '';
+      this.plugin.settings.dailyScheduleTime = isValidScheduleTime(trimmed) ? trimmed : '09:00';
     } else if (typedKey === 'webdavUrl' || typedKey === 'username') {
       this.plugin.settings[typedKey] = typeof value === 'string' ? value.trim() : '';
     } else {
@@ -58,7 +74,9 @@ export class SyncNodeSettingTab extends PluginSettingTab {
     } else if (
       typedKey === 'useDedicatedAttachments' ||
       typedKey === 'enableUpload' ||
-      typedKey === 'enableTemplate'
+      typedKey === 'enableTemplate' ||
+      typedKey === 'enableDailyAppend' ||
+      typedKey === 'dailyMode'
     ) {
       this.update();
     }
@@ -91,6 +109,25 @@ export class SyncNodeSettingTab extends PluginSettingTab {
             this.plugin.settings.password = value;
             await this.plugin.saveSettings();
           });
+      });
+  }
+
+  private attachDailyScheduleTimeControl(setting: Setting): void {
+    setting
+      .setName(this.t('dailyScheduleTimeName'))
+      .setDesc(this.t('dailyScheduleTimeDesc'))
+      .addText((text) => {
+        text.inputEl.type = 'time';
+        text.inputEl.step = '60';
+        const current = isValidScheduleTime(this.plugin.settings.dailyScheduleTime)
+          ? this.plugin.settings.dailyScheduleTime
+          : '09:00';
+        text.setValue(current).onChange(async (value) => {
+          if (isValidScheduleTime(value)) {
+            this.plugin.settings.dailyScheduleTime = value.trim();
+            await this.plugin.saveSettings();
+          }
+        });
       });
   }
 
@@ -386,6 +423,87 @@ export class SyncNodeSettingTab extends PluginSettingTab {
               key: 'noteTemplate',
               defaultValue: ''
             }
+          }
+        ]
+      },
+      {
+        type: 'group',
+        heading: this.t('dailySectionTitle'),
+        items: [
+          {
+            name: this.t('enableDailyAppendName'),
+            desc: this.t('enableDailyAppendDesc'),
+            control: {
+              type: 'toggle',
+              key: 'enableDailyAppend',
+              defaultValue: false
+            }
+          },
+          {
+            name: this.t('dailyModeName'),
+            desc: this.t('dailyModeDesc'),
+            visible: () => this.plugin.settings.enableDailyAppend,
+            control: {
+              type: 'dropdown',
+              key: 'dailyMode',
+              defaultValue: 'last_24h_local',
+              options: {
+                last_24h_local: this.t('dailyModeLast24h'),
+                all_new_items: this.t('dailyModeAllNew')
+              }
+            }
+          },
+          {
+            name: this.t('dailyFolderName'),
+            desc: this.t('dailyFolderDesc'),
+            visible: () => this.plugin.settings.enableDailyAppend,
+            control: {
+              type: 'text',
+              key: 'dailyFolder',
+              defaultValue: 'Daily',
+              placeholder: 'Daily'
+            }
+          },
+          {
+            name: this.t('dailySourceFolderName'),
+            desc: this.t('dailySourceFolderDesc'),
+            visible: () =>
+              this.plugin.settings.enableDailyAppend &&
+              this.plugin.settings.dailyMode === 'last_24h_local',
+            control: {
+              type: 'text',
+              key: 'dailySourceFolder',
+              defaultValue: '',
+              placeholder: this.t('dailySourceFolderPlaceholder')
+            }
+          },
+          {
+            name: this.t('dailyDateFormatName'),
+            desc: this.t('dailyDateFormatDesc'),
+            visible: () => this.plugin.settings.enableDailyAppend,
+            control: {
+              type: 'text',
+              key: 'dailyDateFormat',
+              defaultValue: 'YYYY-MM-DD',
+              placeholder: 'YYYY-MM-DD'
+            }
+          },
+          {
+            name: this.t('dailyHeadingName'),
+            desc: this.t('dailyHeadingDesc'),
+            visible: () => this.plugin.settings.enableDailyAppend,
+            control: {
+              type: 'text',
+              key: 'dailyHeading',
+              defaultValue: '',
+              placeholder: '## Inbox'
+            }
+          },
+          {
+            name: this.t('dailyScheduleTimeName'),
+            desc: this.t('dailyScheduleTimeDesc'),
+            visible: () => this.plugin.settings.enableDailyAppend,
+            render: (setting) => this.attachDailyScheduleTimeControl(setting)
           }
         ]
       },

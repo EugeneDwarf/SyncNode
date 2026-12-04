@@ -1,6 +1,7 @@
 export type SupportedLanguage = 'en' | 'ru';
 export type UploadMode = 'manual_only' | 'auto_sync';
 export type ConflictStrategy = 'keep_newer' | 'rename_conflict' | 'skip';
+export type DailyNoteMode = 'last_24h_local' | 'all_new_items';
 
 export interface SyncNodeSettings {
   language: SupportedLanguage;
@@ -20,6 +21,14 @@ export interface SyncNodeSettings {
   uploadMode: UploadMode;
   conflictStrategy: ConflictStrategy;
   notifyOnUpload: boolean;
+  enableDailyAppend: boolean;
+  dailyMode: DailyNoteMode;
+  dailyFolder: string;
+  dailySourceFolder: string;
+  dailyDateFormat: string;
+  dailyHeading: string;
+  dailyScheduleTime: string;
+  lastDailyNoteTimestamp: number;
 }
 
 export interface WebDavItem {
@@ -83,4 +92,11 @@ export interface ConfigTokenPayload {
   uploadMode?: UploadMode;
   conflictStrategy?: ConflictStrategy;
   notifyOnUpload?: boolean;
+  enableDailyAppend?: boolean;
+  dailyMode?: DailyNoteMode;
+  dailyFolder?: string;
+  dailySourceFolder?: string;
+  dailyDateFormat?: string;
+  dailyHeading?: string;
+  dailyScheduleTime?: string;
 }

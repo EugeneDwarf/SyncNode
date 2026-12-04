@@ -1,6 +1,11 @@
 import { Notice, Plugin, TFile, requestUrl } from 'obsidian';
 import { fetchRemoteTree, getAuthHeader, testWebDavConnection } from './api/webdav-client';
 import { DEFAULT_SETTINGS } from './constants';
+import {
+  appendItemsToDailyNote,
+  collectRecentLocalVaultPaths,
+  isDailyScheduleDue
+} from './engine/daily-note';
 import { applyIngestionTemplate } from './engine/template-engine';
 import {
   isPathInsideTarget,
@@ -20,7 +25,9 @@ export default class SyncNodePlugin extends Plugin {
   settings: SyncNodeSettings = DEFAULT_SETTINGS;
   isSyncing: boolean = false;
   private autoSyncTimerId: number | null = null;
+  private dailyCheckTimerId: number | null = null;
   private statusBarEl: HTMLElement | null = null;
+  private dailyRibbonEl: HTMLElement | null = null;
 
   t(key: I18nKey, ...args: unknown[]): string {
     const lang = this.settings && this.settings.language === 'ru' ? 'ru' : 'en';
@@ -35,6 +42,7 @@ export default class SyncNodePlugin extends Plugin {
     this.addRibbonIcon('cloud-download', this.t('ribbonTitle'), () => {
       void this.sync(false);
     });
+    this.refreshDailyRibbon();
 
     // Command palette: Sync now
     this.addCommand({
@@ -62,6 +70,15 @@ export default class SyncNodePlugin extends Plugin {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile) return;
         void this.uploadFile(activeFile);
+      }
+    });
+
+    // Command palette: Build daily note from last 24h local files
+    this.addCommand({
+      id: 'build-daily-note',
+      name: this.t('cmdBuildDailyNote'),
+      callback: () => {
+        void this.buildDailyNoteFromLast24h();
       }
     });
 
@@ -94,24 +111,33 @@ export default class SyncNodePlugin extends Plugin {
       void this.sync(false);
     });
 
-    // Auto-sync timer
+    // Auto-sync timer & scheduled daily note checker
     this.startAutoSync();
+    this.startDailyScheduleChecker();
 
     // Auto-launch Onboarding Wizard on first run if not configured
     if (!this.settings.isConfigured && !this.settings.webdavUrl) {
       window.setTimeout(() => {
         new OnboardingModal(this.app, this).open();
       }, 700);
-    } else if (this.settings.syncOnStartup) {
-      // Sync on startup (after 3 seconds)
-      window.setTimeout(() => {
-        void this.sync(true);
-      }, 3000);
+    } else {
+      if (this.settings.syncOnStartup) {
+        // Sync on startup (after 3 seconds)
+        window.setTimeout(() => {
+          void this.sync(true);
+        }, 3000);
+      }
+      if (this.settings.enableDailyAppend) {
+        window.setTimeout(() => {
+          void this.checkScheduledDailyNote();
+        }, 3500);
+      }
     }
   }
 
   onunload(): void {
     this.stopAutoSync();
+    this.stopDailyScheduleChecker();
   }
 
   startAutoSync(): void {
@@ -132,6 +158,42 @@ export default class SyncNodePlugin extends Plugin {
       window.clearInterval(this.autoSyncTimerId);
       this.autoSyncTimerId = null;
     }
+  }
+
+  refreshDailyRibbon(): void {
+    if (this.settings.enableDailyAppend) {
+      if (!this.dailyRibbonEl) {
+        this.dailyRibbonEl = this.addRibbonIcon('calendar-plus', this.t('ribbonDailyTitle'), () => {
+          void this.buildDailyNoteFromLast24h(false);
+        });
+      }
+    } else if (this.dailyRibbonEl) {
+      this.dailyRibbonEl.remove();
+      this.dailyRibbonEl = null;
+    }
+  }
+
+  startDailyScheduleChecker(): void {
+    this.stopDailyScheduleChecker();
+    if (this.settings.enableDailyAppend) {
+      const timerId = window.setInterval(() => {
+        void this.checkScheduledDailyNote();
+      }, 60 * 1000);
+      this.dailyCheckTimerId = timerId;
+      this.registerInterval(timerId);
+    }
+  }
+
+  stopDailyScheduleChecker(): void {
+    if (this.dailyCheckTimerId !== null) {
+      window.clearInterval(this.dailyCheckTimerId);
+      this.dailyCheckTimerId = null;
+    }
+  }
+
+  async checkScheduledDailyNote(): Promise<void> {
+    if (!isDailyScheduleDue(this.settings)) return;
+    await this.buildDailyNoteFromLast24h(true);
   }
 
   private updateStatusBar(
@@ -181,6 +243,8 @@ export default class SyncNodePlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     this.startAutoSync();
+    this.refreshDailyRibbon();
+    this.startDailyScheduleChecker();
   }
 
   getAuthHeader(): string {
@@ -205,7 +269,14 @@ export default class SyncNodePlugin extends Plugin {
       enableUpload: this.settings.enableUpload ?? false,
       uploadMode: this.settings.uploadMode || 'manual_only',
       conflictStrategy: this.settings.conflictStrategy || 'keep_newer',
-      notifyOnUpload: this.settings.notifyOnUpload ?? true
+      notifyOnUpload: this.settings.notifyOnUpload ?? true,
+      enableDailyAppend: this.settings.enableDailyAppend ?? false,
+      dailyMode: this.settings.dailyMode || 'last_24h_local',
+      dailyFolder: this.settings.dailyFolder || 'Daily',
+      dailySourceFolder: this.settings.dailySourceFolder ?? '',
+      dailyDateFormat: this.settings.dailyDateFormat || 'YYYY-MM-DD',
+      dailyHeading: this.settings.dailyHeading ?? '',
+      dailyScheduleTime: this.settings.dailyScheduleTime || '09:00'
     };
     return 'syncnode://' + toBase64(JSON.stringify(payload));
   }
@@ -259,6 +330,18 @@ export default class SyncNodePlugin extends Plugin {
     if (data.conflictStrategy === 'keep_newer' || data.conflictStrategy === 'rename_conflict' || data.conflictStrategy === 'skip')
       this.settings.conflictStrategy = data.conflictStrategy;
     if (typeof data.notifyOnUpload === 'boolean') this.settings.notifyOnUpload = data.notifyOnUpload;
+    if (typeof data.enableDailyAppend === 'boolean')
+      this.settings.enableDailyAppend = data.enableDailyAppend;
+    if (data.dailyMode === 'last_24h_local' || data.dailyMode === 'all_new_items')
+      this.settings.dailyMode = data.dailyMode;
+    if (typeof data.dailyFolder === 'string') this.settings.dailyFolder = data.dailyFolder;
+    if (typeof data.dailySourceFolder === 'string')
+      this.settings.dailySourceFolder = data.dailySourceFolder;
+    if (typeof data.dailyDateFormat === 'string')
+      this.settings.dailyDateFormat = data.dailyDateFormat;
+    if (typeof data.dailyHeading === 'string') this.settings.dailyHeading = data.dailyHeading;
+    if (typeof data.dailyScheduleTime === 'string')
+      this.settings.dailyScheduleTime = data.dailyScheduleTime;
     this.settings.isConfigured = true;
 
     await this.saveSettings();
@@ -341,6 +424,7 @@ export default class SyncNodePlugin extends Plugin {
 
       // 3. Download files with concurrency pool (5 parallel streams)
       const CONCURRENCY_LIMIT = 5;
+      const newlyDownloadedForDaily: string[] = [];
 
       await asyncPool(CONCURRENCY_LIMIT, remoteFiles, async (remote) => {
         let localPath: string;
@@ -416,11 +500,30 @@ export default class SyncNodePlugin extends Plugin {
               await adapter.writeBinary(localPath, res.arrayBuffer);
             }
             downloadedCount++;
+            if (
+              isNewFile &&
+              this.settings.enableDailyAppend &&
+              this.settings.dailyMode === 'all_new_items'
+            ) {
+              newlyDownloadedForDaily.push(localPath);
+            }
           }
         } catch (downloadErr) {
           console.error(`[SyncNode] Failed to download remote file ${remote.relPath}:`, downloadErr);
         }
       });
+
+      if (
+        this.settings.enableDailyAppend &&
+        this.settings.dailyMode === 'all_new_items' &&
+        newlyDownloadedForDaily.length > 0
+      ) {
+        try {
+          await appendItemsToDailyNote(this.app, newlyDownloadedForDaily, this.settings);
+        } catch (dailyErr) {
+          console.error('[SyncNode] Daily Note auto-append error:', dailyErr);
+        }
+      }
 
       if (downloadedCount > 0) {
         new Notice(this.t('noticeDownloaded', downloadedCount));
@@ -502,6 +605,22 @@ export default class SyncNodePlugin extends Plugin {
       }
     } catch (err: unknown) {
       new Notice(this.t('noticeUploadError', file.name, extractErrorInfo(err).message));
+    }
+  }
+
+  async buildDailyNoteFromLast24h(isAuto: boolean = false): Promise<void> {
+    try {
+      const paths = collectRecentLocalVaultPaths(this.app, this.settings);
+      const added = await appendItemsToDailyNote(this.app, paths, this.settings, true);
+      this.settings.lastDailyNoteTimestamp = Date.now();
+      await this.saveSettings();
+      if (!isAuto || this.settings.notifyOnSync) {
+        new Notice(this.t('noticeDailyBuilt', added));
+      }
+    } catch (err: unknown) {
+      if (!isAuto) {
+        new Notice(this.t('noticeSyncError', extractErrorInfo(err).message));
+      }
     }
   }
 }

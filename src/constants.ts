@@ -39,5 +39,13 @@ export const DEFAULT_SETTINGS: SyncNodeSettings = {
   enableUpload: false,
   uploadMode: 'manual_only',
   conflictStrategy: 'keep_newer',
-  notifyOnUpload: true
+  notifyOnUpload: true,
+  enableDailyAppend: false,
+  dailyMode: 'last_24h_local',
+  dailyFolder: 'Daily',
+  dailySourceFolder: '',
+  dailyDateFormat: 'YYYY-MM-DD',
+  dailyHeading: '',
+  dailyScheduleTime: '09:00',
+  lastDailyNoteTimestamp: 0
 };

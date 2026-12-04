@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.0] - 2026-12-04
+
+### Added
+- **Daily Notes Integration (`src/engine/daily-note.ts`):**
+  - Added two modes: `last_24h_local` (scans local notes & media created/modified in the last 24 hours) and `all_new_items` (links all newly downloaded items during sync).
+  - Added `dailySourceFolder` setting to scan either a specific folder or the entire vault (excluding `dailyFolder`).
+  - Added scheduled auto-creation (`dailyScheduleTime` using a native `HH:MM` time picker) when more than 24 hours have passed since the previous Daily Note.
+  - Added a conditional sidebar ribbon button (`calendar-plus`, visible only when `enableDailyAppend` is enabled) and `build-daily-note` Command Palette action.
+  - Idempotent link insertion at the end of today's Daily Note or under an optional `dailyHeading`.
+- **Documentation:** Updated `README.md` with Daily Notes, Status Bar, and 1.13.0+ Settings Search documentation (plain text, no emojis or embedded images).
+
+---
+
 ## [1.4.2] - 2026-12-02
 
 ### Fixed
