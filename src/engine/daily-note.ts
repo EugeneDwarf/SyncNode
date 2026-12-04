@@ -2,29 +2,6 @@ import { App, TFile } from 'obsidian';
 import { SyncNodeSettings } from '../types';
 import { trimSlashes } from '../utils/path';
 
-const EMBED_EXTENSIONS = new Set([
-  'png',
-  'jpg',
-  'jpeg',
-  'gif',
-  'webp',
-  'svg',
-  'bmp',
-  'avif',
-  'mp3',
-  'wav',
-  'ogg',
-  'm4a',
-  'flac',
-  'aac',
-  'mp4',
-  'webm',
-  'ogv',
-  'mov',
-  'mkv',
-  'pdf'
-]);
-
 /**
  * Formats a Date using YYYY, MM, and DD tokens.
  */
@@ -41,18 +18,15 @@ export function formatDailyDate(date: Date, format: string): string {
 }
 
 /**
- * Formats a vault file path into an Obsidian embed (`![[file]]`) for media/PDFs
- * or a wikilink (`[[title]]`) for Markdown notes and other files.
+ * Formats a vault file path into an Obsidian wikilink (`[[title]]` for Markdown notes
+ * or `[[filename]]` for images and other files, without inline embedding).
  */
 export function formatDailyLink(vaultPath: string): string {
   const basename = vaultPath.split('/').pop() || vaultPath;
   const dotIdx = basename.lastIndexOf('.');
   const ext = dotIdx !== -1 ? basename.slice(dotIdx + 1).toLowerCase() : '';
 
-  if (EMBED_EXTENSIONS.has(ext)) {
-    return `![[${basename}]]`;
-  }
-  if (ext === 'md') {
+  if (ext === 'md' && dotIdx > 0) {
     return `[[${basename.slice(0, dotIdx)}]]`;
   }
   return `[[${basename}]]`;

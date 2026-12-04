@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.1] - 2026-12-04
+
+### Changed
+- **Daily Notes Links:** Updated `formatDailyLink` in `src/engine/daily-note.ts` to insert wikilinks (`[[image.jpg]]`) instead of inline embeds (`![[image.jpg]]`) for images and media files.
+- **Documentation:** Synchronized the Russian section of `README.md` with the English section (Mermaid diagram, template variables, optional upload, full settings table, compatible servers), with zero emojis or images.
+
+---
+
 ## [1.5.0] - 2026-12-04
 
 ### Added
