@@ -1,4 +1,5 @@
 import { requestUrl } from 'obsidian';
+import { I18nKey } from '../i18n';
 import { RemoteFile, TestConnectionResult, WebDavItem } from '../types';
 import { toBase64 } from '../utils/base64';
 import { cleanUrl } from '../utils/path';
@@ -143,9 +144,9 @@ export async function testWebDavConnection(
   webdavUrl: string,
   username?: string,
   password?: string,
-  t?: (key: any, ...args: any[]) => string
+  t?: (key: I18nKey, ...args: (string | number)[]) => string
 ): Promise<TestConnectionResult> {
-  const tr = t || ((k) => String(k));
+  const tr = t || ((k: I18nKey) => String(k));
   const baseUrl = cleanUrl(webdavUrl);
 
   if (!baseUrl) {
@@ -181,9 +182,10 @@ export async function testWebDavConnection(
     } else {
       return { ok: false, status: res.status, message: tr('diagHttpCode', res.status) };
     }
-  } catch (err: any) {
-    const status = err && err.status;
-    const msg = err && (err.message || err.toString());
+  } catch (err: unknown) {
+    const errObj = err as { status?: number; message?: string } | null;
+    const status = errObj?.status;
+    const msg = errObj?.message || (err instanceof Error ? err.message : String(err));
     if (status === 401) {
       return { ok: false, status: 401, message: tr('diag401') };
     } else if (status === 403) {

@@ -49,7 +49,7 @@ export class OnboardingModal extends Modal {
     };
   }
 
-  t(key: I18nKey, ...args: unknown[]): string {
+  t(key: I18nKey, ...args: (string | number)[]): string {
     return getTranslation(this.draft.language || 'en', key, ...args);
   }
 

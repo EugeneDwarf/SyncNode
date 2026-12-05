@@ -15,7 +15,7 @@ export default class SyncNodePlugin extends Plugin {
   isSyncing: boolean = false;
   private autoSyncTimerId: number | null = null;
 
-  t(key: I18nKey, ...args: any[]): string {
+  t(key: I18nKey, ...args: (string | number)[]): string {
     const lang = this.settings && this.settings.language === 'ru' ? 'ru' : 'en';
     return getTranslation(lang, key, ...args);
   }
@@ -93,7 +93,7 @@ export default class SyncNodePlugin extends Plugin {
     if (this.settings.syncInterval > 0) {
       const ms = this.settings.syncInterval * 60 * 1000;
       const timerId = window.setInterval(() => {
-        this.sync(true);
+        void this.sync(true);
       }, ms);
       this.autoSyncTimerId = timerId;
       // Obsidian API lifecycle registration
@@ -109,7 +109,8 @@ export default class SyncNodePlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+    const saved = (await this.loadData()) as Partial<SyncNodeSettings> | null;
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
   }
 
   async saveSettings(): Promise<void> {
@@ -158,7 +159,7 @@ export default class SyncNodePlugin extends Plugin {
 
     let data: Partial<ConfigTokenPayload>;
     try {
-      data = JSON.parse(jsonStr);
+      data = JSON.parse(jsonStr) as Partial<ConfigTokenPayload>;
     } catch {
       throw new Error('Invalid JSON structure inside token');
     }
@@ -349,10 +350,11 @@ export default class SyncNodePlugin extends Plugin {
       if (this.settings.enableDailyNotes && this.settings.dailyNotesAutoRun) {
         await generateDailyNote(this.app, this.settings);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('[SyncNode] Sync failed:', err);
       if (!isBackground) {
-        new Notice(this.t('noticeSyncError', err.message || err));
+        const msg = err instanceof Error ? err.message : String(err);
+        new Notice(this.t('noticeSyncError', msg));
       }
     } finally {
       this.isSyncing = false;

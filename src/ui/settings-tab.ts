@@ -1,29 +1,28 @@
-import { App, Notice, PluginSettingTab, Setting } from 'obsidian';
-import { DailyTemplateSource } from '../types';
+import { App, Notice, Plugin, PluginSettingTab, Setting } from 'obsidian';
+import { DailyTemplateSource, SupportedLanguage } from '../types';
 import { createDailyTemplateSampleFile, generateDailyNote } from '../engine/dailyNoteEngine';
 import { DEFAULT_NOTE_TEMPLATE_EN, DEFAULT_NOTE_TEMPLATE_RU } from '../constants';
 import { I18nKey } from '../i18n';
-import { SupportedLanguage } from '../types';
 import { ISyncNodePlugin, OnboardingModal } from './onboarding-modal';
 
 export class SyncNodeSettingTab extends PluginSettingTab {
-  plugin: ISyncNodePlugin & {
-    t(key: I18nKey, ...args: any[]): string;
+  plugin: Plugin & ISyncNodePlugin & {
+    t(key: I18nKey, ...args: (string | number)[]): string;
     exportConfigToken(): string;
   };
 
   constructor(
     app: App,
-    plugin: ISyncNodePlugin & {
-      t(key: I18nKey, ...args: any[]): string;
+    plugin: Plugin & ISyncNodePlugin & {
+      t(key: I18nKey, ...args: (string | number)[]): string;
       exportConfigToken(): string;
     }
   ) {
-    super(app, plugin as any);
+    super(app, plugin);
     this.plugin = plugin;
   }
 
-  t(key: I18nKey, ...args: any[]): string {
+  t(key: I18nKey, ...args: (string | number)[]): string {
     return this.plugin.t(key, ...args);
   }
 
@@ -238,9 +237,9 @@ export class SyncNodeSettingTab extends PluginSettingTab {
       const textArea = templateWrap.createEl('textarea', { cls: 'syncnode-template-textarea' });
       textArea.rows = 8;
       textArea.value = this.plugin.settings.noteTemplate || '';
-      textArea.addEventListener('change', async (e: Event) => {
+      textArea.addEventListener('change', (e: Event) => {
         this.plugin.settings.noteTemplate = (e.target as HTMLTextAreaElement).value;
-        await this.plugin.saveSettings();
+        void this.plugin.saveSettings();
       });
     }
 
@@ -315,9 +314,9 @@ export class SyncNodeSettingTab extends PluginSettingTab {
         dailyTextArea.rows = 8;
         dailyTextArea.placeholder = '# {{date}} ({{weekday}})\n\n{{notes}}';
         dailyTextArea.value = this.plugin.settings.dailyNoteTemplate || '';
-        dailyTextArea.addEventListener('change', async (e: Event) => {
+        dailyTextArea.addEventListener('change', (e: Event) => {
           this.plugin.settings.dailyNoteTemplate = (e.target as HTMLTextAreaElement).value;
-          await this.plugin.saveSettings();
+          void this.plugin.saveSettings();
         });
       } else {
         new Setting(containerEl)
@@ -389,8 +388,9 @@ export class SyncNodeSettingTab extends PluginSettingTab {
               const token = this.plugin.exportConfigToken();
               await navigator.clipboard.writeText(token);
               new Notice(this.t('noticeTokenCopied'));
-            } catch (err: any) {
-              new Notice(this.t('noticeCopyFailed', err.message));
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : String(err);
+              new Notice(this.t('noticeCopyFailed', msg));
             }
           });
       });
@@ -417,8 +417,9 @@ export class SyncNodeSettingTab extends PluginSettingTab {
               await this.plugin.importConfigToken(importTokenValue);
               new Notice(this.t('noticeImportSuccess'));
               this.display();
-            } catch (err: any) {
-              new Notice(this.t('noticeImportError', err.message));
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : String(err);
+              new Notice(this.t('noticeImportError', msg));
             }
           });
       });
