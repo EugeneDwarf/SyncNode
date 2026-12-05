@@ -1,21 +1,13 @@
 import { SyncNodeSettings } from './types';
 
-export const DEFAULT_NOTE_TEMPLATE_EN = `---
-created: {{date}} {{time}}
-status: inbox
----
-> [!info] {{title}}
+export const DEFAULT_NOTE_TEMPLATE_EN = `> [!info] {{title}}
 > Created: [[{{date}}]] {{time}}
 
 - [ ] Process note
 
 {{content}}`;
 
-export const DEFAULT_NOTE_TEMPLATE_RU = `---
-created: {{date}} {{time}}
-status: inbox
----
-> [!info] {{title}}
+export const DEFAULT_NOTE_TEMPLATE_RU = `> [!info] {{title}}
 > Создано: [[{{date}}]] в {{time}}
 
 - [ ] Разобрать заметку
@@ -35,17 +27,12 @@ export const DEFAULT_SETTINGS: SyncNodeSettings = {
   notifyOnSync: true,
   enableTemplate: false,
   noteTemplate: DEFAULT_NOTE_TEMPLATE_EN,
-  isConfigured: false,
-  enableUpload: false,
-  uploadMode: 'manual_only',
-  conflictStrategy: 'keep_newer',
-  notifyOnUpload: true,
-  enableDailyAppend: false,
-  dailyMode: 'last_24h_local',
-  dailyFolder: 'Daily',
-  dailySourceFolder: '',
-  dailyDateFormat: 'YYYY-MM-DD',
-  dailyHeading: '',
-  dailyScheduleTime: '09:00',
-  lastDailyNoteTimestamp: 0
+  enableDailyNotes: false,
+  dailyNotesFolder: 'Daily',
+  dailyNoteFilenameFormat: 'YYYY-MM-DD',
+  dailyTemplateSource: 'custom',
+  dailyNoteTemplatePath: '',
+  dailyNoteTemplate: '',
+  dailyNotesAutoRun: false,
+  isConfigured: false
 };

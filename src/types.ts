@@ -1,7 +1,5 @@
 export type SupportedLanguage = 'en' | 'ru';
-export type UploadMode = 'manual_only' | 'auto_sync';
-export type ConflictStrategy = 'keep_newer' | 'rename_conflict' | 'skip';
-export type DailyNoteMode = 'last_24h_local' | 'all_new_items';
+export type DailyTemplateSource = 'custom' | 'templates' | 'templater';
 
 export interface SyncNodeSettings {
   language: SupportedLanguage;
@@ -16,19 +14,14 @@ export interface SyncNodeSettings {
   notifyOnSync: boolean;
   enableTemplate: boolean;
   noteTemplate: string;
+  enableDailyNotes: boolean;
+  dailyNotesFolder: string;
+  dailyNoteFilenameFormat: string;
+  dailyTemplateSource: DailyTemplateSource;
+  dailyNoteTemplatePath: string;
+  dailyNoteTemplate: string;
+  dailyNotesAutoRun: boolean;
   isConfigured: boolean;
-  enableUpload: boolean;
-  uploadMode: UploadMode;
-  conflictStrategy: ConflictStrategy;
-  notifyOnUpload: boolean;
-  enableDailyAppend: boolean;
-  dailyMode: DailyNoteMode;
-  dailyFolder: string;
-  dailySourceFolder: string;
-  dailyDateFormat: string;
-  dailyHeading: string;
-  dailyScheduleTime: string;
-  lastDailyNoteTimestamp: number;
 }
 
 export interface WebDavItem {
@@ -63,17 +56,6 @@ export interface TemplateOptions {
   now?: Date;
 }
 
-export type UploadStatus = 'uploaded' | 'skipped' | 'error';
-
-export interface UploadResult {
-  ok: boolean;
-  status: UploadStatus;
-  relPath: string;
-  bytesUploaded?: number;
-  conflict?: boolean;
-  error?: string;
-}
-
 export interface ConfigTokenPayload {
   v: number;
   language: SupportedLanguage;
@@ -88,15 +70,4 @@ export interface ConfigTokenPayload {
   notifyOnSync: boolean;
   enableTemplate: boolean;
   noteTemplate: string;
-  enableUpload?: boolean;
-  uploadMode?: UploadMode;
-  conflictStrategy?: ConflictStrategy;
-  notifyOnUpload?: boolean;
-  enableDailyAppend?: boolean;
-  dailyMode?: DailyNoteMode;
-  dailyFolder?: string;
-  dailySourceFolder?: string;
-  dailyDateFormat?: string;
-  dailyHeading?: string;
-  dailyScheduleTime?: string;
 }

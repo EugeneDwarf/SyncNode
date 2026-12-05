@@ -1,35 +1,21 @@
-import { Notice, Plugin, TFile, requestUrl } from 'obsidian';
+import { Notice, Plugin, requestUrl } from 'obsidian';
 import { fetchRemoteTree, getAuthHeader, testWebDavConnection } from './api/webdav-client';
 import { DEFAULT_SETTINGS } from './constants';
-import {
-  appendItemsToDailyNote,
-  collectRecentLocalVaultPaths,
-  isDailyScheduleDue
-} from './engine/daily-note';
 import { applyIngestionTemplate } from './engine/template-engine';
-import {
-  isPathInsideTarget,
-  syncLocalFolderToRemote,
-  uploadSingleFile
-} from './engine/upload-engine';
+import { generateDailyNote } from './engine/dailyNoteEngine';
 import { I18nKey, getTranslation } from './i18n';
 import { ConfigTokenPayload, SyncNodeSettings, TestConnectionResult } from './types';
 import { OnboardingModal } from './ui/onboarding-modal';
 import { SyncNodeSettingTab } from './ui/settings-tab';
-import { asyncPool } from './utils/async-pool';
 import { fromBase64, toBase64 } from './utils/base64';
-import { extractErrorInfo } from './utils/error';
-import { cleanUrl, isAttachment, resolveAttachmentsFolder } from './utils/path';
+import { cleanUrl, isAttachment } from './utils/path';
 
 export default class SyncNodePlugin extends Plugin {
   settings: SyncNodeSettings = DEFAULT_SETTINGS;
   isSyncing: boolean = false;
   private autoSyncTimerId: number | null = null;
-  private dailyCheckTimerId: number | null = null;
-  private statusBarEl: HTMLElement | null = null;
-  private dailyRibbonEl: HTMLElement | null = null;
 
-  t(key: I18nKey, ...args: unknown[]): string {
+  t(key: I18nKey, ...args: any[]): string {
     const lang = this.settings && this.settings.language === 'ru' ? 'ru' : 'en';
     return getTranslation(lang, key, ...args);
   }
@@ -40,104 +26,66 @@ export default class SyncNodePlugin extends Plugin {
 
     // Ribbon icon on the left sidebar
     this.addRibbonIcon('cloud-download', this.t('ribbonTitle'), () => {
-      void this.sync(false);
+      this.sync(false);
     });
-    this.refreshDailyRibbon();
+
+    // Ribbon icon for Daily Note generation
+    this.addRibbonIcon('calendar-plus', this.t('dailyRunBtn'), async () => {
+      const file = await generateDailyNote(this.app, this.settings);
+      new Notice(this.t('dailyGenerated', file.path));
+      const leaf = this.app.workspace.getLeaf(false);
+      if (leaf) {
+        await leaf.openFile(file);
+      }
+    });
 
     // Command palette: Sync now
     this.addCommand({
-      id: 'pull-now',
+      id: 'syncnode-pull-now',
       name: this.t('cmdPullNow'),
-      callback: () => {
-        void this.sync(false);
-      }
+      callback: () => this.sync(false)
     });
 
     // Command palette: Open Onboarding Wizard
     this.addCommand({
-      id: 'open-wizard',
+      id: 'syncnode-open-wizard',
       name: this.t('cmdOpenWizard'),
       callback: () => {
         new OnboardingModal(this.app, this).open();
       }
     });
 
-    // Command palette: Upload active note to server
+    // Command palette: Generate Daily Note
     this.addCommand({
-      id: 'upload-active-note',
-      name: this.t('cmdUploadActiveNote'),
-      callback: () => {
-        const activeFile = this.app.workspace.getActiveFile();
-        if (!activeFile) return;
-        void this.uploadFile(activeFile);
+      id: 'syncnode-generate-daily',
+      name: this.t('dailyRunBtn'),
+      callback: async () => {
+        const file = await generateDailyNote(this.app, this.settings);
+        new Notice(this.t('dailyGenerated', file.path));
       }
     });
-
-    // Command palette: Build daily note from last 24h local files
-    this.addCommand({
-      id: 'build-daily-note',
-      name: this.t('cmdBuildDailyNote'),
-      callback: () => {
-        void this.buildDailyNoteFromLast24h();
-      }
-    });
-
-    // File context menu integration (strictly scoped to target folder)
-    this.registerEvent(
-      this.app.workspace.on('file-menu', (menu, file) => {
-        if (!(file instanceof TFile)) return;
-        if (!this.settings.enableUpload) return;
-        if (!isPathInsideTarget(file.path, this.settings.targetFolder)) return;
-
-        menu.addItem((item) => {
-          item
-            .setTitle(this.t('menuUploadNote'))
-            .setIcon('upload-cloud')
-            .onClick(async () => {
-              await this.uploadFile(file);
-            });
-        });
-      })
-    );
 
     // Settings tab
     this.addSettingTab(new SyncNodeSettingTab(this.app, this));
 
-    // Status bar indicator
-    this.statusBarEl = this.addStatusBarItem();
-    this.statusBarEl.addClass('syncnode-status-bar');
-    this.updateStatusBar('idle');
-    this.registerDomEvent(this.statusBarEl, 'click', () => {
-      void this.sync(false);
-    });
-
-    // Auto-sync timer & scheduled daily note checker
+    // Auto-sync timer
     this.startAutoSync();
-    this.startDailyScheduleChecker();
 
     // Auto-launch Onboarding Wizard on first run if not configured
     if (!this.settings.isConfigured && !this.settings.webdavUrl) {
-      window.setTimeout(() => {
+      setTimeout(() => {
         new OnboardingModal(this.app, this).open();
       }, 700);
-    } else {
-      if (this.settings.syncOnStartup) {
-        // Sync on startup (after 3 seconds)
-        window.setTimeout(() => {
-          void this.sync(true);
-        }, 3000);
-      }
-      if (this.settings.enableDailyAppend) {
-        window.setTimeout(() => {
-          void this.checkScheduledDailyNote();
-        }, 3500);
-      }
+    } else if (this.settings.syncOnStartup) {
+      // Sync on startup (after 3 seconds)
+      setTimeout(() => {
+        this.sync(true);
+      }, 3000);
     }
   }
 
   onunload(): void {
     this.stopAutoSync();
-    this.stopDailyScheduleChecker();
   }
 
   startAutoSync(): void {
@@ -145,7 +93,7 @@ export default class SyncNodePlugin extends Plugin {
     if (this.settings.syncInterval > 0) {
       const ms = this.settings.syncInterval * 60 * 1000;
       const timerId = window.setInterval(() => {
-        void this.sync(true);
+        this.sync(true);
       }, ms);
       this.autoSyncTimerId = timerId;
       // Obsidian API lifecycle registration
@@ -160,91 +108,13 @@ export default class SyncNodePlugin extends Plugin {
     }
   }
 
-  refreshDailyRibbon(): void {
-    if (this.settings.enableDailyAppend) {
-      if (!this.dailyRibbonEl) {
-        this.dailyRibbonEl = this.addRibbonIcon('calendar-plus', this.t('ribbonDailyTitle'), () => {
-          void this.buildDailyNoteFromLast24h(false);
-        });
-      }
-    } else if (this.dailyRibbonEl) {
-      this.dailyRibbonEl.remove();
-      this.dailyRibbonEl = null;
-    }
-  }
-
-  startDailyScheduleChecker(): void {
-    this.stopDailyScheduleChecker();
-    if (this.settings.enableDailyAppend) {
-      const timerId = window.setInterval(() => {
-        void this.checkScheduledDailyNote();
-      }, 60 * 1000);
-      this.dailyCheckTimerId = timerId;
-      this.registerInterval(timerId);
-    }
-  }
-
-  stopDailyScheduleChecker(): void {
-    if (this.dailyCheckTimerId !== null) {
-      window.clearInterval(this.dailyCheckTimerId);
-      this.dailyCheckTimerId = null;
-    }
-  }
-
-  async checkScheduledDailyNote(): Promise<void> {
-    if (!isDailyScheduleDue(this.settings)) return;
-    await this.buildDailyNoteFromLast24h(true);
-  }
-
-  private updateStatusBar(
-    state: 'idle' | 'syncing' | 'synced' | 'error',
-    downloadedCount: number = 0,
-    uploadedCount: number = 0,
-    errorMessage: string = ''
-  ): void {
-    if (!this.statusBarEl) return;
-    this.statusBarEl.removeClass('is-error');
-
-    if (state === 'idle') {
-      this.statusBarEl.setText(this.t('statusIdle'));
-      this.statusBarEl.setAttribute('aria-label', this.t('statusIdleTooltip'));
-      return;
-    }
-
-    if (state === 'syncing') {
-      this.statusBarEl.setText(this.t('statusSyncing'));
-      this.statusBarEl.setAttribute('aria-label', this.t('statusSyncingTooltip'));
-      return;
-    }
-
-    if (state === 'error') {
-      this.statusBarEl.addClass('is-error');
-      this.statusBarEl.setText(this.t('statusError'));
-      this.statusBarEl.setAttribute('aria-label', this.t('statusErrorTooltip', errorMessage));
-      return;
-    }
-
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    const timeStr = `${hh}:${mm}`;
-    this.statusBarEl.setText(this.t('statusSynced', timeStr));
-    this.statusBarEl.setAttribute(
-      'aria-label',
-      this.t('statusSyncedTooltip', timeStr, downloadedCount, uploadedCount)
-    );
-  }
-
   async loadSettings(): Promise<void> {
-    const loaded = (await this.loadData()) as Partial<SyncNodeSettings> | null;
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded || {});
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
   }
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     this.startAutoSync();
-    this.refreshDailyRibbon();
-    this.startDailyScheduleChecker();
   }
 
   getAuthHeader(): string {
@@ -265,18 +135,7 @@ export default class SyncNodePlugin extends Plugin {
       syncOnStartup: this.settings.syncOnStartup ?? true,
       notifyOnSync: this.settings.notifyOnSync ?? true,
       enableTemplate: this.settings.enableTemplate ?? false,
-      noteTemplate: this.settings.noteTemplate ?? '',
-      enableUpload: this.settings.enableUpload ?? false,
-      uploadMode: this.settings.uploadMode || 'manual_only',
-      conflictStrategy: this.settings.conflictStrategy || 'keep_newer',
-      notifyOnUpload: this.settings.notifyOnUpload ?? true,
-      enableDailyAppend: this.settings.enableDailyAppend ?? false,
-      dailyMode: this.settings.dailyMode || 'last_24h_local',
-      dailyFolder: this.settings.dailyFolder || 'Daily',
-      dailySourceFolder: this.settings.dailySourceFolder ?? '',
-      dailyDateFormat: this.settings.dailyDateFormat || 'YYYY-MM-DD',
-      dailyHeading: this.settings.dailyHeading ?? '',
-      dailyScheduleTime: this.settings.dailyScheduleTime || '09:00'
+      noteTemplate: this.settings.noteTemplate ?? ''
     };
     return 'syncnode://' + toBase64(JSON.stringify(payload));
   }
@@ -297,18 +156,16 @@ export default class SyncNodePlugin extends Plugin {
       throw new Error('Invalid Base64 token encoding');
     }
 
-    let parsed: unknown;
+    let data: Partial<ConfigTokenPayload>;
     try {
-      parsed = JSON.parse(jsonStr);
+      data = JSON.parse(jsonStr);
     } catch {
       throw new Error('Invalid JSON structure inside token');
     }
 
-    if (typeof parsed !== 'object' || parsed === null) {
+    if (typeof data !== 'object' || data === null) {
       throw new Error('Corrupted settings data');
     }
-
-    const data = parsed as Partial<ConfigTokenPayload>;
 
     if (typeof data.language === 'string') this.settings.language = data.language;
     if (typeof data.webdavUrl === 'string') this.settings.webdavUrl = data.webdavUrl;
@@ -324,24 +181,6 @@ export default class SyncNodePlugin extends Plugin {
     if (typeof data.notifyOnSync === 'boolean') this.settings.notifyOnSync = data.notifyOnSync;
     if (typeof data.enableTemplate === 'boolean') this.settings.enableTemplate = data.enableTemplate;
     if (typeof data.noteTemplate === 'string') this.settings.noteTemplate = data.noteTemplate;
-    if (typeof data.enableUpload === 'boolean') this.settings.enableUpload = data.enableUpload;
-    if (data.uploadMode === 'manual_only' || data.uploadMode === 'auto_sync')
-      this.settings.uploadMode = data.uploadMode;
-    if (data.conflictStrategy === 'keep_newer' || data.conflictStrategy === 'rename_conflict' || data.conflictStrategy === 'skip')
-      this.settings.conflictStrategy = data.conflictStrategy;
-    if (typeof data.notifyOnUpload === 'boolean') this.settings.notifyOnUpload = data.notifyOnUpload;
-    if (typeof data.enableDailyAppend === 'boolean')
-      this.settings.enableDailyAppend = data.enableDailyAppend;
-    if (data.dailyMode === 'last_24h_local' || data.dailyMode === 'all_new_items')
-      this.settings.dailyMode = data.dailyMode;
-    if (typeof data.dailyFolder === 'string') this.settings.dailyFolder = data.dailyFolder;
-    if (typeof data.dailySourceFolder === 'string')
-      this.settings.dailySourceFolder = data.dailySourceFolder;
-    if (typeof data.dailyDateFormat === 'string')
-      this.settings.dailyDateFormat = data.dailyDateFormat;
-    if (typeof data.dailyHeading === 'string') this.settings.dailyHeading = data.dailyHeading;
-    if (typeof data.dailyScheduleTime === 'string')
-      this.settings.dailyScheduleTime = data.dailyScheduleTime;
     this.settings.isConfigured = true;
 
     await this.saveSettings();
@@ -393,9 +232,7 @@ export default class SyncNodePlugin extends Plugin {
       new Notice(this.t('noticeChecking'));
     }
 
-    this.updateStatusBar('syncing');
     let downloadedCount = 0;
-    let uploadedCount = 0;
     const adapter = this.app.vault.adapter;
 
     try {
@@ -403,11 +240,13 @@ export default class SyncNodePlugin extends Plugin {
       await this.ensureDirectory(targetFolder);
 
       // Ensure dedicated attachments directory exists if enabled
-      const resolvedAttachDir = this.settings.useDedicatedAttachments
-        ? resolveAttachmentsFolder(targetFolder, this.settings.attachmentsFolder)
-        : '';
-      if (resolvedAttachDir) {
-        await this.ensureDirectory(resolvedAttachDir);
+      if (this.settings.useDedicatedAttachments) {
+        const attachDir = (this.settings.attachmentsFolder || 'Notes/attachments')
+          .trim()
+          .replace(/^\/+|\/+$/g, '');
+        if (attachDir) {
+          await this.ensureDirectory(attachDir);
+        }
       }
 
       // 2. Fetch remote file tree
@@ -417,22 +256,21 @@ export default class SyncNodePlugin extends Plugin {
         if (!isBackground && this.settings.notifyOnSync) {
           new Notice(this.t('noticeNoFiles'));
         }
-        this.updateStatusBar('synced', 0, 0);
         this.isSyncing = false;
         return;
       }
 
-      // 3. Download files with concurrency pool (5 parallel streams)
-      const CONCURRENCY_LIMIT = 5;
-      const newlyDownloadedForDaily: string[] = [];
-
-      await asyncPool(CONCURRENCY_LIMIT, remoteFiles, async (remote) => {
+      // 3. Compare with local files and download missing or updated ones
+      for (const remote of remoteFiles) {
         let localPath: string;
         const isAtt = isAttachment(remote.relPath);
 
         if (this.settings.useDedicatedAttachments && isAtt) {
+          const attachDir = (this.settings.attachmentsFolder || 'Notes/attachments')
+            .trim()
+            .replace(/^\/+|\/+$/g, '');
           const fileName = remote.relPath.split('/').pop() || 'attachment';
-          localPath = `${resolvedAttachDir}/${fileName}`;
+          localPath = `${attachDir}/${fileName}`;
         } else {
           localPath = `${targetFolder}/${remote.relPath}`;
         }
@@ -459,9 +297,7 @@ export default class SyncNodePlugin extends Plugin {
           }
         }
 
-        if (!needDownload) return;
-
-        try {
+        if (needDownload) {
           const downloadUrl = baseUrl + encodeURI(remote.relPath);
           const auth = this.getAuthHeader();
           const headers: Record<string, string> = {};
@@ -500,28 +336,7 @@ export default class SyncNodePlugin extends Plugin {
               await adapter.writeBinary(localPath, res.arrayBuffer);
             }
             downloadedCount++;
-            if (
-              isNewFile &&
-              this.settings.enableDailyAppend &&
-              this.settings.dailyMode === 'all_new_items'
-            ) {
-              newlyDownloadedForDaily.push(localPath);
-            }
           }
-        } catch (downloadErr) {
-          console.error(`[SyncNode] Failed to download remote file ${remote.relPath}:`, downloadErr);
-        }
-      });
-
-      if (
-        this.settings.enableDailyAppend &&
-        this.settings.dailyMode === 'all_new_items' &&
-        newlyDownloadedForDaily.length > 0
-      ) {
-        try {
-          await appendItemsToDailyNote(this.app, newlyDownloadedForDaily, this.settings);
-        } catch (dailyErr) {
-          console.error('[SyncNode] Daily Note auto-append error:', dailyErr);
         }
       }
 
@@ -531,96 +346,16 @@ export default class SyncNodePlugin extends Plugin {
         new Notice(this.t('noticeUpToDate'));
       }
 
-      // 4. Phase 2: Optional Auto-Upload from local target folder to server
-      if (this.settings.enableUpload && this.settings.uploadMode === 'auto_sync') {
-        try {
-          const uploadResults = await syncLocalFolderToRemote(
-            this.app.vault,
-            this.settings,
-            this.getAuthHeader()
-          );
-          uploadedCount = uploadResults.filter((r) => r.status === 'uploaded').length;
-          const skippedCount = uploadResults.filter((r) => r.status === 'skipped').length;
-          const errorCount = uploadResults.filter((r) => r.status === 'error').length;
-
-          if (uploadedCount > 0 && this.settings.notifyOnUpload) {
-            new Notice(
-              this.t('noticeBatchUploadSummary', uploadedCount, skippedCount, errorCount)
-            );
-          }
-        } catch (uploadErr) {
-          console.error('[SyncNode] Auto-upload error:', uploadErr);
-        }
+      if (this.settings.enableDailyNotes && this.settings.dailyNotesAutoRun) {
+        await generateDailyNote(this.app, this.settings);
       }
-
-      this.updateStatusBar('synced', downloadedCount, uploadedCount);
-    } catch (err: unknown) {
+    } catch (err: any) {
       console.error('[SyncNode] Sync failed:', err);
-      const errMsg = extractErrorInfo(err).message;
-      this.updateStatusBar('error', 0, 0, errMsg);
       if (!isBackground) {
-        new Notice(this.t('noticeSyncError', errMsg));
+        new Notice(this.t('noticeSyncError', err.message || err));
       }
     } finally {
       this.isSyncing = false;
-    }
-  }
-
-  async uploadFile(file: TFile): Promise<void> {
-    if (!this.settings.enableUpload) {
-      new Notice(this.t('noticeUploadDisabled'));
-      return;
-    }
-    if (!isPathInsideTarget(file.path, this.settings.targetFolder)) {
-      new Notice(this.t('noticeUploadNotInTarget', this.settings.targetFolder));
-      return;
-    }
-    if (!this.settings.webdavUrl || !this.settings.username || !this.settings.password) {
-      new Notice(this.t('noticeConfigMissing'));
-      return;
-    }
-
-    if (this.settings.notifyOnUpload) {
-      new Notice(this.t('noticeUploading', file.name));
-    }
-
-    try {
-      const res = await uploadSingleFile(
-        this.app.vault,
-        file,
-        this.settings,
-        this.getAuthHeader()
-      );
-
-      if (res.status === 'uploaded') {
-        if (this.settings.notifyOnUpload) {
-          new Notice(this.t('noticeUploaded', file.name));
-        }
-      } else if (res.status === 'skipped') {
-        if (this.settings.notifyOnUpload) {
-          new Notice(this.t('noticeUploadSkipped', file.name));
-        }
-      } else {
-        new Notice(this.t('noticeUploadError', file.name, res.error || 'Unknown error'));
-      }
-    } catch (err: unknown) {
-      new Notice(this.t('noticeUploadError', file.name, extractErrorInfo(err).message));
-    }
-  }
-
-  async buildDailyNoteFromLast24h(isAuto: boolean = false): Promise<void> {
-    try {
-      const paths = collectRecentLocalVaultPaths(this.app, this.settings);
-      const added = await appendItemsToDailyNote(this.app, paths, this.settings, true);
-      this.settings.lastDailyNoteTimestamp = Date.now();
-      await this.saveSettings();
-      if (!isAuto || this.settings.notifyOnSync) {
-        new Notice(this.t('noticeDailyBuilt', added));
-      }
-    } catch (err: unknown) {
-      if (!isAuto) {
-        new Notice(this.t('noticeSyncError', extractErrorInfo(err).message));
-      }
     }
   }
 }
