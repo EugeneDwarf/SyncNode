@@ -1,7 +1,7 @@
 {
   "id": "syncnode",
   "name": "SyncNode",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "minAppVersion": "1.13.0",
   "description": "Selective WebDAV ingestion and optional upload. Downloads and optionally uploads notes and media strictly within a designated folder.",
   "author": "EugeneDwarf",
