@@ -148,7 +148,7 @@ export async function generateDailyNote(app: App, settings: SyncNodeSettings, no
     try {
       const raw = await app.vault.cachedRead(note);
       const body = raw.replace(/^---[\s\S]*?---\s*/, '').trim();
-      const firstLine = body.split('\n').find((line) => line.trim().length > 0) || '';
+      const firstLine = body.split('\n').find((line: string) => line.trim().length > 0) || '';
       preview = firstLine.replace(/^#+\s*/, '').slice(0, 100);
 
       const words = body.split(/\s+/).filter(Boolean);
