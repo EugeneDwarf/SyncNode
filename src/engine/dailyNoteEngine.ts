@@ -238,7 +238,12 @@ export async function generateDailyNote(app: App, settings: SyncNodeSettings, no
 
   if (sourceMode === 'templater') {
     try {
-      const templaterPlugin = (app as any).plugins?.plugins?.['templater-obsidian'];
+      const pluginsHolder = (app as unknown as {
+        plugins?: {
+          plugins?: Record<string, { templater?: { overwrite_file_commands?: (file: TFile) => Promise<void> } }>;
+        };
+      });
+      const templaterPlugin = pluginsHolder.plugins?.plugins?.['templater-obsidian'];
       if (templaterPlugin?.templater?.overwrite_file_commands) {
         await templaterPlugin.templater.overwrite_file_commands(resultFile);
       }

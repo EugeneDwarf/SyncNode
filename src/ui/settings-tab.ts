@@ -31,7 +31,7 @@ export class SyncNodeSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl('h2', { text: this.t('tabTitle') });
+    new Setting(containerEl).setName(this.t('tabTitle')).setHeading();
     containerEl.createEl('p', {
       text: this.t('tabDesc')
     });
@@ -204,7 +204,7 @@ export class SyncNodeSettingTab extends PluginSettingTab {
       );
 
     // Ingestion Template Section
-    containerEl.createEl('h3', { text: this.t('templateHeader') });
+    new Setting(containerEl).setName(this.t('templateHeader')).setHeading();
 
     new Setting(containerEl)
       .setName(this.t('templateEnableName'))
@@ -233,20 +233,10 @@ export class SyncNodeSettingTab extends PluginSettingTab {
           })
         );
 
-      const templateWrap = containerEl.createDiv();
-      templateWrap.style.marginBottom = '1.5rem';
+      const templateWrap = containerEl.createDiv({ cls: 'syncnode-template-wrap' });
 
-      const textArea = templateWrap.createEl('textarea');
+      const textArea = templateWrap.createEl('textarea', { cls: 'syncnode-template-textarea' });
       textArea.rows = 8;
-      textArea.style.width = '100%';
-      textArea.style.boxSizing = 'border-box';
-      textArea.style.fontFamily = 'var(--font-monospace)';
-      textArea.style.fontSize = '0.85rem';
-      textArea.style.padding = '8px 12px';
-      textArea.style.borderRadius = '4px';
-      textArea.style.border = '1px solid var(--background-modifier-border)';
-      textArea.style.background = 'var(--background-secondary)';
-      textArea.style.color = 'var(--text-normal)';
       textArea.value = this.plugin.settings.noteTemplate || '';
       textArea.addEventListener('change', async (e: Event) => {
         this.plugin.settings.noteTemplate = (e.target as HTMLTextAreaElement).value;
@@ -254,7 +244,7 @@ export class SyncNodeSettingTab extends PluginSettingTab {
       });
     }
 
-    containerEl.createEl('h3', { text: this.t('dailyHeading') });
+    new Setting(containerEl).setName(this.t('dailyHeading')).setHeading();
 
     new Setting(containerEl)
       .setName(this.t('dailyEnableName'))
@@ -319,20 +309,10 @@ export class SyncNodeSettingTab extends PluginSettingTab {
           .setName(this.t('dailyTemplatePathName'))
           .setDesc(this.t('dailyTemplatePathDesc'));
 
-        const dailyTplWrap = containerEl.createDiv();
-        dailyTplWrap.style.marginBottom = '1.5rem';
+        const dailyTplWrap = containerEl.createDiv({ cls: 'syncnode-template-wrap' });
 
-        const dailyTextArea = dailyTplWrap.createEl('textarea');
+        const dailyTextArea = dailyTplWrap.createEl('textarea', { cls: 'syncnode-template-textarea' });
         dailyTextArea.rows = 8;
-        dailyTextArea.style.width = '100%';
-        dailyTextArea.style.boxSizing = 'border-box';
-        dailyTextArea.style.fontFamily = 'var(--font-monospace)';
-        dailyTextArea.style.fontSize = '0.85rem';
-        dailyTextArea.style.padding = '8px 12px';
-        dailyTextArea.style.borderRadius = '4px';
-        dailyTextArea.style.border = '1px solid var(--background-modifier-border)';
-        dailyTextArea.style.background = 'var(--background-secondary)';
-        dailyTextArea.style.color = 'var(--text-normal)';
         dailyTextArea.placeholder = '# {{date}} ({{weekday}})\n\n{{notes}}';
         dailyTextArea.value = this.plugin.settings.dailyNoteTemplate || '';
         dailyTextArea.addEventListener('change', async (e: Event) => {
@@ -392,7 +372,7 @@ export class SyncNodeSettingTab extends PluginSettingTab {
         );
     }
 
-    containerEl.createEl('h3', { text: this.t('quickTransferHeader') });
+    new Setting(containerEl).setName(this.t('quickTransferHeader')).setHeading();
     containerEl.createEl('p', {
       text: this.t('quickTransferDesc')
     });

@@ -1,15 +1,17 @@
-import { App, Modal, Notice, Setting } from 'obsidian';
+import { App, Modal, Notice, Plugin, Setting } from 'obsidian';
 import { I18nKey, getTranslation } from '../i18n';
 import { SupportedLanguage, SyncNodeSettings, TestConnectionResult } from '../types';
-import { normalizeUrl } from '../utils/path';
+import { extractErrorInfo } from '../utils/error';
+import { normalizeUrl, syncAttachmentsFolderWithTarget } from '../utils/path';
 
-export interface ISyncNodePlugin {
-  app: App;
+export interface ISyncNodePlugin extends Plugin {
   settings: SyncNodeSettings;
   saveSettings(): Promise<void>;
   testConnection(customConfig?: Partial<SyncNodeSettings> | null): Promise<TestConnectionResult>;
   importConfigToken(tokenString: string): Promise<boolean>;
+  exportConfigToken(): string;
   sync(isBackground?: boolean): Promise<void>;
+  t(key: I18nKey, ...args: unknown[]): string;
 }
 
 export class OnboardingModal extends Modal {
@@ -47,13 +49,12 @@ export class OnboardingModal extends Modal {
     };
   }
 
-  t(key: I18nKey, ...args: any[]): string {
+  t(key: I18nKey, ...args: unknown[]): string {
     return getTranslation(this.draft.language || 'en', key, ...args);
   }
 
   onOpen(): void {
-    this.modalEl.style.maxWidth = '640px';
-    this.modalEl.style.width = '95%';
+    this.modalEl.addClass('syncnode-wizard-modal');
     this.render();
   }
 
@@ -67,65 +68,45 @@ export class OnboardingModal extends Modal {
 
     // Top Header: Title and Language Switcher
     const headerEl = contentEl.createDiv({ cls: 'syncnode-wizard-header' });
-    headerEl.style.display = 'flex';
-    headerEl.style.justifyContent = 'space-between';
-    headerEl.style.alignItems = 'center';
-    headerEl.style.marginBottom = '1.2rem';
-    headerEl.style.paddingBottom = '0.6rem';
-    headerEl.style.borderBottom = '1px solid var(--background-modifier-border)';
 
-    const titleEl = headerEl.createEl('h2', { text: this.t('wizardTitle') });
-    titleEl.style.margin = '0';
-    titleEl.style.fontSize = '1.35rem';
+    headerEl.createEl('h2', {
+      text: this.t('wizardTitle'),
+      cls: 'syncnode-wizard-title'
+    });
 
     const langToggleEl = headerEl.createDiv();
-    const langSelect = langToggleEl.createEl('select');
-    langSelect.style.padding = '4px 8px';
-    langSelect.style.borderRadius = '4px';
-    langSelect.style.background = 'var(--background-secondary)';
-    langSelect.style.color = 'var(--text-normal)';
-    langSelect.style.border = '1px solid var(--background-modifier-border)';
+    const langSelect = langToggleEl.createEl('select', { cls: 'syncnode-wizard-lang-select' });
 
     langSelect.createEl('option', { text: '🇬🇧 English', value: 'en' });
     langSelect.createEl('option', { text: '🇷🇺 Русский', value: 'ru' });
     langSelect.value = this.draft.language;
-    langSelect.addEventListener('change', async (e: Event) => {
-      const val = (e.target as HTMLSelectElement).value as SupportedLanguage;
-      this.draft.language = val;
-      this.plugin.settings.language = val;
-      await this.plugin.saveSettings();
-      this.render();
+    langSelect.addEventListener('change', (e: Event) => {
+      void (async () => {
+        const val = (e.target as HTMLSelectElement).value as SupportedLanguage;
+        this.draft.language = val;
+        this.plugin.settings.language = val;
+        await this.plugin.saveSettings();
+        this.render();
+      })();
     });
 
     // Step Progress Bar
     const progressContainer = contentEl.createDiv({ cls: 'syncnode-wizard-progress-wrap' });
-    progressContainer.style.marginBottom = '1.4rem';
-
     const progressBar = progressContainer.createDiv({ cls: 'syncnode-wizard-progress' });
-    progressBar.style.display = 'flex';
-    progressBar.style.gap = '8px';
-    progressBar.style.marginBottom = '6px';
 
     for (let i = 1; i <= 4; i++) {
-      const stepDot = progressBar.createDiv();
-      stepDot.style.flex = '1';
-      stepDot.style.height = '4px';
-      stepDot.style.borderRadius = '2px';
-      stepDot.style.backgroundColor =
-        i <= this.step ? 'var(--interactive-accent)' : 'var(--background-modifier-border)';
-      stepDot.style.transition = 'background-color 0.2s ease';
+      progressBar.createDiv({
+        cls: i <= this.step ? 'syncnode-wizard-dot is-active' : 'syncnode-wizard-dot'
+      });
     }
 
-    const stepLabel = progressContainer.createEl('div', {
-      text: `${this.draft.language === 'ru' ? 'Шаг' : 'Step'} ${this.step} / 4`
+    progressContainer.createDiv({
+      text: `${this.draft.language === 'ru' ? 'Шаг' : 'Step'} ${this.step} / 4`,
+      cls: 'syncnode-wizard-step-label'
     });
-    stepLabel.style.fontSize = '0.8rem';
-    stepLabel.style.color = 'var(--text-muted)';
-    stepLabel.style.textAlign = 'right';
 
     // Step Body Container
     const bodyEl = contentEl.createDiv({ cls: 'syncnode-wizard-body' });
-    bodyEl.style.minHeight = '260px';
 
     if (this.step === 1) {
       this.renderStep1(bodyEl);
@@ -139,12 +120,6 @@ export class OnboardingModal extends Modal {
 
     // Modal Footer Navigation
     const footerEl = contentEl.createDiv({ cls: 'syncnode-wizard-footer' });
-    footerEl.style.display = 'flex';
-    footerEl.style.justifyContent = 'space-between';
-    footerEl.style.alignItems = 'center';
-    footerEl.style.marginTop = '1.5rem';
-    footerEl.style.paddingTop = '1rem';
-    footerEl.style.borderTop = '1px solid var(--background-modifier-border)';
 
     // Left navigation action
     const leftActions = footerEl.createDiv();
@@ -155,8 +130,10 @@ export class OnboardingModal extends Modal {
         this.render();
       });
     } else {
-      const skipBtn = leftActions.createEl('button', { text: this.t('wizardBtnSkip') });
-      skipBtn.style.opacity = '0.7';
+      const skipBtn = leftActions.createEl('button', {
+        text: this.t('wizardBtnSkip'),
+        cls: 'syncnode-wizard-skip-btn'
+      });
       skipBtn.addEventListener('click', () => {
         this.close();
       });
@@ -181,8 +158,8 @@ export class OnboardingModal extends Modal {
         text: this.t('wizardBtnFinish'),
         cls: 'mod-cta'
       });
-      finishBtn.addEventListener('click', async () => {
-        await this.finishWizard();
+      finishBtn.addEventListener('click', () => {
+        void this.finishWizard();
       });
     }
   }
@@ -218,33 +195,16 @@ export class OnboardingModal extends Modal {
       }
     ];
 
-    const cardsContainer = container.createDiv();
-    cardsContainer.style.display = 'grid';
-    cardsContainer.style.gridTemplateColumns = '1fr 1fr';
-    cardsContainer.style.gap = '10px';
-    cardsContainer.style.marginTop = '12px';
+    const cardsContainer = container.createDiv({ cls: 'syncnode-preset-grid' });
 
     presets.forEach((p) => {
       const isSelected = this.selectedPreset === p.id;
-      const card = cardsContainer.createDiv({ cls: 'syncnode-preset-card' });
-      card.style.padding = '12px';
-      card.style.borderRadius = '6px';
-      card.style.cursor = 'pointer';
-      card.style.border = isSelected
-        ? '2px solid var(--interactive-accent)'
-        : '1px solid var(--background-modifier-border)';
-      card.style.background = isSelected
-        ? 'var(--background-primary-alt)'
-        : 'var(--background-secondary)';
-      card.style.transition = 'all 0.15s ease';
+      const card = cardsContainer.createDiv({
+        cls: isSelected ? 'syncnode-preset-card is-selected' : 'syncnode-preset-card'
+      });
 
-      const title = card.createEl('div', { text: p.title });
-      title.style.fontWeight = 'bold';
-      title.style.marginBottom = '4px';
-
-      const desc = card.createEl('div', { text: p.desc });
-      desc.style.fontSize = '0.78rem';
-      desc.style.color = 'var(--text-muted)';
+      card.createDiv({ text: p.title, cls: 'syncnode-preset-title' });
+      card.createDiv({ text: p.desc, cls: 'syncnode-preset-desc' });
 
       card.addEventListener('click', () => {
         this.selectedPreset = p.id;
@@ -304,12 +264,7 @@ export class OnboardingModal extends Modal {
       });
 
     // 1-Click Import Token Expandable Box
-    const importWrap = container.createDiv();
-    importWrap.style.marginTop = '16px';
-    importWrap.style.padding = '10px 14px';
-    importWrap.style.background = 'var(--background-secondary)';
-    importWrap.style.borderRadius = '6px';
-    importWrap.style.border = '1px dashed var(--background-modifier-border)';
+    const importWrap = container.createDiv({ cls: 'syncnode-import-wrap' });
 
     let tokenInput = '';
     new Setting(importWrap)
@@ -333,8 +288,8 @@ export class OnboardingModal extends Modal {
             this.draft.password = this.plugin.settings.password;
             new Notice(this.t('noticeImportSuccess'));
             this.render();
-          } catch (e: any) {
-            new Notice(this.t('noticeImportError', e.message));
+          } catch (err: unknown) {
+            new Notice(this.t('noticeImportError', extractErrorInfo(err).message));
           }
         })
       );
@@ -344,58 +299,48 @@ export class OnboardingModal extends Modal {
     container.createEl('h3', { text: this.t('wizardStep3Title') });
     container.createEl('p', { text: this.t('wizardStep3Desc'), cls: 'setting-item-description' });
 
-    const reviewBox = container.createDiv();
-    reviewBox.style.padding = '12px 16px';
-    reviewBox.style.borderRadius = '6px';
-    reviewBox.style.background = 'var(--background-secondary)';
-    reviewBox.style.marginBottom = '16px';
+    const reviewBox = container.createDiv({ cls: 'syncnode-review-box' });
 
     const cleanU = normalizeUrl(this.draft.webdavUrl);
-    reviewBox.createEl('div', { text: `🔗 URL: ${cleanU || '(not specified)'}` });
-    const userDiv = reviewBox.createEl('div', {
-      text: `👤 User: ${this.draft.username || '(not specified)'}`
+    reviewBox.createDiv({ text: `🔗 URL: ${cleanU || '(not specified)'}` });
+    reviewBox.createDiv({
+      text: `👤 User: ${this.draft.username || '(not specified)'}`,
+      cls: 'syncnode-review-subline'
     });
-    userDiv.style.marginTop = '4px';
 
-    const testBtnContainer = container.createDiv();
-    testBtnContainer.style.textAlign = 'center';
-    testBtnContainer.style.margin = '16px 0';
+    const testBtnContainer = container.createDiv({ cls: 'syncnode-test-btn-wrap' });
 
     const testButton = testBtnContainer.createEl('button', {
       text: this.isTesting ? this.t('testConnTesting') : this.t('testConnBtn'),
-      cls: 'mod-cta'
+      cls: 'mod-cta syncnode-test-btn'
     });
-    testButton.style.padding = '8px 24px';
     testButton.disabled = this.isTesting;
 
-    testButton.addEventListener('click', async () => {
-      this.isTesting = true;
-      this.testResult = null;
-      this.render();
+    testButton.addEventListener('click', () => {
+      void (async () => {
+        this.isTesting = true;
+        this.testResult = null;
+        this.render();
 
-      this.draft.webdavUrl = cleanU;
-      const res = await this.plugin.testConnection(this.draft);
-      this.isTesting = false;
-      this.testResult = res;
-      this.render();
+        this.draft.webdavUrl = cleanU;
+        const res = await this.plugin.testConnection(this.draft);
+        this.isTesting = false;
+        this.testResult = res;
+        this.render();
+      })();
     });
 
     if (this.testResult) {
-      const resultBox = container.createDiv();
-      resultBox.style.padding = '12px 14px';
-      resultBox.style.borderRadius = '6px';
-      resultBox.style.marginTop = '12px';
+      const resultBox = container.createDiv({
+        cls: this.testResult.ok
+          ? 'syncnode-result-box is-success'
+          : 'syncnode-result-box is-error'
+      });
 
       if (this.testResult.ok) {
-        resultBox.style.background = 'rgba(74, 222, 128, 0.15)';
-        resultBox.style.border = '1px solid rgba(74, 222, 128, 0.5)';
-        resultBox.style.color = 'var(--text-normal)';
-        resultBox.createEl('div', { text: `✅ ${this.t('wizardStep3Success')}` });
+        resultBox.createDiv({ text: `✅ ${this.t('wizardStep3Success')}` });
       } else {
-        resultBox.style.background = 'rgba(239, 68, 68, 0.15)';
-        resultBox.style.border = '1px solid rgba(239, 68, 68, 0.5)';
-        resultBox.style.color = 'var(--text-normal)';
-        resultBox.createEl('div', { text: `❌ ${this.testResult.message}` });
+        resultBox.createDiv({ text: `❌ ${this.testResult.message}` });
       }
     }
   }
@@ -412,7 +357,14 @@ export class OnboardingModal extends Modal {
           .setPlaceholder('Notes')
           .setValue(this.draft.targetFolder)
           .onChange((val) => {
-            this.draft.targetFolder = val.trim() || 'Notes';
+            const oldTarget = this.draft.targetFolder;
+            const newTarget = val.trim() || 'Notes';
+            this.draft.targetFolder = newTarget;
+            this.draft.attachmentsFolder = syncAttachmentsFolderWithTarget(
+              oldTarget,
+              newTarget,
+              this.draft.attachmentsFolder
+            );
           })
       );
 
@@ -440,21 +392,16 @@ export class OnboardingModal extends Modal {
         );
     }
 
-    const summaryBox = container.createDiv();
-    summaryBox.style.marginTop = '16px';
-    summaryBox.style.padding = '12px 14px';
-    summaryBox.style.background = 'var(--background-secondary)';
-    summaryBox.style.borderRadius = '6px';
-    summaryBox.style.border = '1px solid var(--background-modifier-border)';
+    const summaryBox = container.createDiv({ cls: 'syncnode-summary-box' });
 
-    summaryBox.createEl('div', {
+    summaryBox.createDiv({
       text: `📥 ${this.draft.language === 'ru' ? 'Целевая папка' : 'Target folder'}: ${this.draft.targetFolder}/`
     });
     if (this.draft.useDedicatedAttachments) {
-      const attDiv = summaryBox.createEl('div', {
-        text: `🖼️ ${this.draft.language === 'ru' ? 'Вложения' : 'Attachments'}: ${this.draft.attachmentsFolder}/`
+      summaryBox.createDiv({
+        text: `🖼️ ${this.draft.language === 'ru' ? 'Вложения' : 'Attachments'}: ${this.draft.attachmentsFolder}/`,
+        cls: 'syncnode-review-subline'
       });
-      attDiv.style.marginTop = '4px';
     }
   }
 
@@ -466,8 +413,8 @@ export class OnboardingModal extends Modal {
     this.close();
 
     // Trigger initial pull
-    setTimeout(() => {
-      this.plugin.sync(false);
+    window.setTimeout(() => {
+      void this.plugin.sync(false);
     }, 400);
   }
 }

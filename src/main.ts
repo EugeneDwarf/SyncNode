@@ -26,7 +26,7 @@ export default class SyncNodePlugin extends Plugin {
 
     // Ribbon icon on the left sidebar
     this.addRibbonIcon('cloud-download', this.t('ribbonTitle'), () => {
-      this.sync(false);
+      void this.sync(false);
     });
 
     // Ribbon icon for Daily Note generation
@@ -73,13 +73,13 @@ export default class SyncNodePlugin extends Plugin {
 
     // Auto-launch Onboarding Wizard on first run if not configured
     if (!this.settings.isConfigured && !this.settings.webdavUrl) {
-      setTimeout(() => {
+      window.setTimeout(() => {
         new OnboardingModal(this.app, this).open();
       }, 700);
     } else if (this.settings.syncOnStartup) {
       // Sync on startup (after 3 seconds)
-      setTimeout(() => {
-        this.sync(true);
+      window.setTimeout(() => {
+        void this.sync(true);
       }, 3000);
     }
   }
