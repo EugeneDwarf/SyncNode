@@ -41,14 +41,14 @@ export default class SyncNodePlugin extends Plugin {
 
     // Command palette: Sync now
     this.addCommand({
-      id: 'syncnode-pull-now',
+      id: 'pull-now',
       name: this.t('cmdPullNow'),
       callback: () => this.sync(false)
     });
 
     // Command palette: Open Onboarding Wizard
     this.addCommand({
-      id: 'syncnode-open-wizard',
+      id: 'open-wizard',
       name: this.t('cmdOpenWizard'),
       callback: () => {
         new OnboardingModal(this.app, this).open();
@@ -57,7 +57,7 @@ export default class SyncNodePlugin extends Plugin {
 
     // Command palette: Generate Daily Note
     this.addCommand({
-      id: 'syncnode-generate-daily',
+      id: 'generate-daily',
       name: this.t('dailyRunBtn'),
       callback: async () => {
         const file = await generateDailyNote(this.app, this.settings);
